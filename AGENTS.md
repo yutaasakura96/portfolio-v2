@@ -29,35 +29,6 @@ Tests use **Vitest** with **@testing-library/react**. See [.claude/rules/tests.m
 
 **Neon CLI** (`npm i -g neon@latest`, requires Node ≥ 20.19; invoked as `neon`). Reads `NEON_API_KEY` from the environment — `set -a; . ./.env; set +a` before use, or pass `--api-key`. Useful: `neon branches list --project-id $NEON_PROJECT_ID`, `neon projects list --org-id <org>` (omitting `--org-id` prompts interactively and hangs in non-TTY contexts). Note the free plan caps compute at **100 CU-hours/month per project**. The API's `project.compute_time_seconds` is scoped to the current consumption period and resets at the rollover — but that reset can lag badly (~27h at the Sep 2026 rollover, during which the counter still showed the previous month's total while the console read 0/100). Treat a high reading in the first day of a period as possible lag and cross-check the console. Monitored by [.github/workflows/neon-quota-check.yml](.github/workflows/neon-quota-check.yml).
 
-## Architecture
-
-| Path                                                                                                         | Purpose                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [src/app/(public)/](<src/app/(public)/>)                                                                     | Public site (ISR, Server Components by default)                                                                                                                      |
-| [src/app/(admin)/admin/](<src/app/(admin)/admin/>)                                                           | Admin CMS — login + auth-guarded shell                                                                                                                               |
-| [src/app/api/auth.ts](src/app/api/auth.ts)                                                                   | `requireAuth`, `requireAuthOrApiKey`, `optionalAuth` (NOT `src/lib/auth`)                                                                                            |
-| [src/proxy.ts](src/proxy.ts)                                                                                 | Next.js 16 middleware replacement — JWT guard for admin routes                                                                                                       |
-| [src/components/shared/](src/components/shared/)                                                             | Components shared across public + admin (e.g. `ThemeToggle`)                                                                                                         |
-| [src/components/ui/](src/components/ui/)                                                                     | shadcn primitives (use `npx shadcn add`, don't hand-edit)                                                                                                            |
-| [src/lib/data/](src/lib/data/)                                                                               | Server-side query layer + canonical types                                                                                                                            |
-| [src/lib/validations/](src/lib/validations/)                                                                 | Zod schemas (one file per entity)                                                                                                                                    |
-| [src/lib/errors.ts](src/lib/errors.ts)                                                                       | `ApiError` + `withErrorHandler`                                                                                                                                      |
-| [src/lib/prisma-client.ts](src/lib/prisma-client.ts)                                                         | Singleton Prisma client (Neon WebSocket adapter)                                                                                                                     |
-| [src/lib/locale.ts](src/lib/locale.ts)                                                                       | `Locale` type (`"en" \| "ja"`) + locale helpers                                                                                                                      |
-| [src/lib/i18n.ts](src/lib/i18n.ts)                                                                           | `t()`, `tArray()`, `tJson()`, `ui()`, `UI_STRINGS`, `localizeSkillCategory()`                                                                                        |
-| [src/hooks/use-locale.ts](src/hooks/use-locale.ts)                                                           | `useLocale()` hook — reads/sets locale from `LocaleProvider`                                                                                                         |
-| [src/components/providers/LocaleProvider.tsx](src/components/providers/LocaleProvider.tsx)                   | Locale React Context with `localStorage` persistence                                                                                                                 |
-| [src/components/shared/LanguageToggle.tsx](src/components/shared/LanguageToggle.tsx)                         | EN/JA toggle button (rendered in public `Header`)                                                                                                                    |
-| [src/components/public/LocalizedContent.tsx](src/components/public/LocalizedContent.tsx)                     | `LocalizedText`, `LocalizedHtml`, `LocalizedUi` client components                                                                                                    |
-| [src/app/api/admin/translate/route.ts](src/app/api/admin/translate/route.ts)                                 | GET plan + POST target — translates content to Japanese via Claude Haiku (prompt caching enabled)                                                                    |
-| [src/app/(admin)/admin/(shell)/translations/](<src/app/(admin)/admin/(shell)/translations/>)                 | Admin translations page ("Update Japanese" button + progress)                                                                                                        |
-| [src/app/api/admin/dashboard-external/route.ts](src/app/api/admin/dashboard-external/route.ts)               | Parallel-fetches Sentry issues, Amplify build status, site health, GA config; degrades gracefully on missing env vars                                                |
-| [src/components/admin/dashboard/ExternalServices.tsx](src/components/admin/dashboard/ExternalServices.tsx)   | 4 service cards (Sentry, Amplify, Site Health, GA) on the admin dashboard                                                                                            |
-| [src/components/admin/dashboard/TranslationStatus.tsx](src/components/admin/dashboard/TranslationStatus.tsx) | Per-entity JA translation coverage widget on the admin dashboard                                                                                                     |
-| [src/hooks/use-dashboard-external.ts](src/hooks/use-dashboard-external.ts)                                   | TanStack Query hook for external services data (`/api/admin/dashboard-external`)                                                                                     |
-| [docs/screenshots/](docs/screenshots/)                                                                       | Static PNG screenshots — `public/` (25 pages) and `admin/` (17 pages) at 1440x900 via Playwright MCP; admin uses injected Cognito cookies; sensitive fields redacted |
-
-Scoped instructions currently live in [src/CLAUDE.md](src/CLAUDE.md), [src/app/api/CLAUDE.md](src/app/api/CLAUDE.md), and [prisma/CLAUDE.md](prisma/CLAUDE.md).
 
 ## Development Workflow
 
@@ -79,38 +50,6 @@ No plugin pack is enabled in this repo — `enabledPlugins` is empty. The method
 
 **Precedence:** user instructions (AGENTS.md, CLAUDE.md, global prefs) > project rules and skills > default behavior. Where a project rule conflicts with a skill, the project rule wins.
 
-### Domain-executor agents
-
-Three project agents in [.claude/agents/](.claude/agents/) (mirrored in [.codex/agents/](.codex/agents/)) are pre-built executor bundles to dispatch where they fit — each carries project knowledge a fresh subagent lacks:
-
-| Agent                 | Dispatch when                                                 | Adds                                         |
-| --------------------- | ------------------------------------------------------------- | -------------------------------------------- |
-| **db-agent**          | Prisma schema / migration / seed / Neon branching             | Safe Neon-branch migration workflow          |
-| **code-reviewer**     | Review before finishing (spine step 8)                        | Read-only review citing this project's rules |
-| **maintenance-agent** | Convention refactor (mode: refactor) or doc sync (mode: docs) | Project-specific; no generic equivalent      |
-
-End-to-end feature building is the spine above, not a single agent. Single-file edits and trivial fixes don't need the full spine — apply judgment.
-
-### Equipping dispatched subagents (skills + docs)
-
-A dispatched subagent starts from a fresh context and does **not** auto-discover this project's skills — the orchestrator must hand it the right context in the dispatch prompt. When dispatching a subagent:
-
-1. **Name the relevant project skill(s) in the dispatch prompt** so the subagent invokes them. Map by what the task touches:
-
-   | Task touches                                            | Tell the subagent to use               |
-   | ------------------------------------------------------- | -------------------------------------- |
-   | A new route, layout, loading/error boundary, `proxy.ts` | `nextjs-app-router`                    |
-   | Prisma schema, migration, seed, Neon branching          | `prisma-neon` (or dispatch `db-agent`) |
-   | Tailwind classes, theme tokens, `@theme` in globals     | `tailwind-v4`                          |
-   | Adding/composing shadcn components                      | `shadcn`                               |
-   | New component or page visual design                     | `frontend-design`                      |
-   | Animations, transitions, micro-interactions             | `emil-design-eng`                      |
-   | UI review / a11y / pre-merge UI gate                    | `web-design-guidelines`                |
-   | AWS Amplify/S3/CloudFront/SES/Cognito or env changes    | `aws-deploy`                           |
-
-2. **Instruct the subagent to verify library APIs against `context7`** (`resolve-library-id` → `query-docs`) for any Next.js 16 / Prisma 7 / Tailwind v4 / other library usage, rather than assuming from training data.
-
-If unsure whether a skill applies, name it anyway — a subagent that loads a skill and finds it irrelevant simply moves on.
 
 ## UI Skills
 
@@ -194,29 +133,10 @@ Domain rules (Zod validation, `withErrorHandler`, ISR/client split, image pipeli
 - ❌ Calling `t()` / `tArray()` / `tJson()` on a field that has no `*Ja` column — add the column to the Prisma schema first (follow the `*Ja` nullable column convention) and select it in `public-queries.ts` before wiring the translation helper.
 - ❌ Assuming `portfolio` (dev) MCP tools affect production — the `portfolio` server hits `localhost:3000` (dev Neon branch). For production changes, use the `portfolio-prod` MCP tools instead (`mcp__portfolio-prod__*`), which target `https://asakurayuta.dev`. Always confirm which environment the user intends.
 
-## MCP Servers
-
-- **context7** — Live docs for Next.js 16, Prisma 7, TailwindCSS 4. IMPORTANT: always consult before assuming post-cutoff library APIs.
-- **aws-docs** — AWS service documentation. Use for Amplify, S3, SES, Cognito behavior questions before web search.
-- **aws-api** — AWS API access for deploy verification and infra state checks. See [.claude/docs/infrastructure.md](.claude/docs/infrastructure.md).
-- **prisma-local** — Migration status, schema management. Run `migrate-status` before `migrate dev`. NEVER run `migrate-reset` without user confirmation.
-- **playwright** — Browser automation for visual verification at `http://localhost:3000`.
-- **github** — GitHub API for PR/issue management, code search.
-- **portfolio** (`mcp__portfolio__*`) — 43-tool MCP server for portfolio content management (projects, experience, education, skills, certifications, blog, messages, site content, dashboard). Stdio transport, API-key auth via Bearer token. Call `get-dashboard-stats` for overview; use `list-*` before `update-*`/`delete-*`. Messages are read/archive only (no delete). Setup: `npm run mcp:setup`. See [mcp/portfolio-server/README.md](mcp/portfolio-server/README.md). **Targets `localhost:3000` (dev Neon branch) only.**
-- **portfolio-prod** (`mcp__portfolio-prod__*`) — Same 43 tools as `portfolio`, but targeting **production** at `https://asakurayuta.dev` (production Neon branch). Use when the user explicitly asks to read or modify production content. Same API key, same source code — only `PORTFOLIO_BASE_URL` differs. **Mutations via these tools directly affect the live site.**
-- **sentry** (`mcp__sentry__*`) — Query Sentry errors, issues, and performance data from Claude Code and Codex backup sessions. Added via `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp`; mirrored in [.codex/config.toml](.codex/config.toml) for Codex backup sessions.
 
 ## Available Agents
 
 Three domain-executor agents in [.claude/agents/](.claude/agents/), mirrored for Codex custom agents in [.codex/agents/](.codex/agents/). They are dispatched within the workflow spine (see §Development Workflow):
-
-| Agent                 | Claude Code model | Codex model                                          | Purpose                                               |
-| --------------------- | ----------------- | ---------------------------------------------------- | ----------------------------------------------------- |
-| **db-agent**          | sonnet            | `gpt-5.4` (`model_reasoning_effort = "high"`)        | Schema, migrations, seed, Neon branching              |
-| **code-reviewer**     | haiku             | `gpt-5.4-mini` (`model_reasoning_effort = "medium"`) | Read-only review + cross-domain integration checks    |
-| **maintenance-agent** | sonnet            | `gpt-5.4` (`model_reasoning_effort = "high"`)        | Refactoring (mode: refactor) or doc sync (mode: docs) |
-
-See §Development Workflow above for when each is dispatched. The Claude-side `sonnet` / `haiku` labels do not apply inside Codex; Codex uses the TOML-pinned OpenAI models above. Built-in subagents (`Explore`/haiku, `Plan`/sonnet) are Claude Code-only. End-to-end feature building is the §Development Workflow spine, not a single agent.
 
 ## Hooks
 
@@ -251,69 +171,4 @@ When compacting, always preserve:
 
 ## Codex Operating Protocol
 
-This section applies **only when running under OpenAI Codex** (or another non-Claude agent). Claude Code sessions skip it; their additions live in [CLAUDE.md](CLAUDE.md).
-
-### Project trust
-
-The `.codex/config.toml` file (MCP servers, hooks, doc settings) only loads when the project is trusted. On first clone, run `codex --trust-project` or approve the trust prompt. Without trust, Codex falls back to user-level config and none of the project-specific MCP servers, hooks, or doc settings apply.
-
-### Reading scoped docs before editing
-
-Codex does not auto-load `.claude/rules/*.md` by file-pattern match (that is a Claude Code feature). Before editing domain-specific code, **always read the relevant scoped docs first**:
-
-| Area you are editing                 | Read these files before starting                       |
-| ------------------------------------ | ------------------------------------------------------ |
-| Anything under `src/`                | `src/CLAUDE.md`                                        |
-| API routes (`src/app/api/`)          | `src/app/api/CLAUDE.md`, `.claude/rules/api-routes.md` |
-| Components (`src/components/`)       | `.claude/rules/components.md`                          |
-| Data layer (`src/lib/data/`)         | `.claude/rules/data-layer.md`                          |
-| Validations (`src/lib/validations/`) | `.claude/rules/validations.md`                         |
-| Prisma schema or migrations          | `prisma/CLAUDE.md`, `.claude/rules/prisma-schema.md`   |
-| Tests (`*.test.ts`, `*.test.tsx`)    | `.claude/rules/tests.md`                               |
-
-Use `cat <file>` to read each before making changes. These files contain critical project-specific rules that override general knowledge.
-
-### Agent routing
-
-Codex custom agents are defined in `.codex/agents/*.toml`. Unlike Claude Code, Codex does **not** auto-dispatch agents. They are the domain-executor bundles invoked within the workflow spine (see §Development Workflow); their model choice comes from the TOML file rather than the Claude Code model-selection table in [CLAUDE.md](CLAUDE.md).
-
-**Trigger phrases** that indicate the user wants agent delegation:
-
-- "orchestrate" or "full pipeline" → run the §Development Workflow spine (design → plan → task-by-task execution → review), dispatching db-agent / code-reviewer where they fit
-- "delegate to db-agent" or "use db-agent" → spawn db-agent
-- "review with code-reviewer" → spawn code-reviewer
-- "run maintenance-agent (mode: docs)" or "run maintenance-agent (mode: refactor)" → spawn maintenance-agent
-
-**Fallback:** If Codex cannot spawn the requested agent (tool unavailable, threading limits, etc.), the main session should:
-
-1. State that the agent could not be spawned.
-2. Read that agent's `.codex/agents/<name>.toml` to load its `developer_instructions`.
-3. Follow those instructions manually within the main session.
-
-### Features not available in Codex
-
-These Claude Code features have no direct Codex equivalent:
-
-| Claude Code feature                                    | Codex alternative                                                                       |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `Explore` / `Plan` built-in subagents                  | Use Bash search commands (`grep`, `find`, `git log`) directly                           |
-| Slash commands (`/check`, `/new-route`, `/pr-ready`)   | Run equivalent steps manually (see `.claude/commands/*.md` for the steps)               |
-| Plugin auto-triggering (shadcn, frontend-design, etc.) | Read the skill instructions manually if needed                                          |
-| Claude Code slash commands (`/check`, `/pr-ready`)     | Run the underlying scripts directly; the §Development Workflow spine is harness-neutral |
-| `${CLAUDE_PROJECT_DIR}` env var                        | Use `$(git rev-parse --show-toplevel)`                                                  |
-| Pattern-matched `.claude/rules/*.md` loading           | Read relevant rule files explicitly (see table above)                                   |
-| `neon` hosted MCP server (`.mcp.json` only)            | Not in `.codex/config.toml`; use the **Neon CLI** under §Commands                       |
-
-### context-mode dependency
-
-All three agent TOML files reference `ctx_batch_execute` from the context-mode plugin. If context-mode is not installed in your Codex environment, agents should fall back to reading files directly with `cat` via Bash. The instructions still apply — only the reading mechanism changes.
-
-### Verification workflow
-
-After any code change, verify the same way Claude Code does:
-
-1. **Type safety:** `npm run type-check`
-2. **Lint:** `npm run lint`
-3. **Tests:** `npm test` (if touching tested code)
-4. **UI changes:** Use Playwright MCP (`browser_navigate` → `browser_snapshot` → `browser_take_screenshot` → `browser_console_messages`) against `http://localhost:3000`
-5. **Build:** `npm run build` before final PR
+For Codex or another non-Claude agent, use [.agents/skills/codex-operating-protocol/SKILL.md](.agents/skills/codex-operating-protocol/SKILL.md).
