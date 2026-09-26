@@ -29,7 +29,6 @@ Tests use **Vitest** with **@testing-library/react**. See [.claude/rules/tests.m
 
 **Neon CLI** (`npm i -g neon@latest`, requires Node ≥ 20.19; invoked as `neon`). Reads `NEON_API_KEY` from the environment — `set -a; . ./.env; set +a` before use, or pass `--api-key`. Useful: `neon branches list --project-id $NEON_PROJECT_ID`, `neon projects list --org-id <org>` (omitting `--org-id` prompts interactively and hangs in non-TTY contexts). Note the free plan caps compute at **100 CU-hours/month per project**. The API's `project.compute_time_seconds` is scoped to the current consumption period and resets at the rollover — but that reset can lag badly (~27h at the Sep 2026 rollover, during which the counter still showed the previous month's total while the console read 0/100). Treat a high reading in the first day of a period as possible lag and cross-check the console. Monitored by [.github/workflows/neon-quota-check.yml](.github/workflows/neon-quota-check.yml).
 
-
 ## Development Workflow
 
 No plugin pack is enabled in this repo — `enabledPlugins` is empty. The methodology is the repo's own agents, skills, [.claude/rules/](.claude/rules/), hooks and commands; together they are the whole process layer. For any non-trivial change, follow the spine below.
@@ -50,23 +49,20 @@ No plugin pack is enabled in this repo — `enabledPlugins` is empty. The method
 
 **Precedence:** user instructions (AGENTS.md, CLAUDE.md, global prefs) > project rules and skills > default behavior. Where a project rule conflicts with a skill, the project rule wins.
 
-
 ## UI Skills
 
-Four design-quality skills are installed and should be used during UI work:
+Three design-quality skills are installed and should be used during UI work:
 
-| Skill                     | Trigger                                                               | When to use                                                                                                                                                                 |
-| ------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **shadcn**                | Auto-triggers on `components.json` detection, shadcn component work   | Adding/composing shadcn components, using the CLI (`npx shadcn@latest add/search/docs`), styling with semantic tokens, form layout with `FieldGroup`/`Field`                |
-| **emil-design-eng**       | Invoke when adding animations, transitions, or micro-interactions     | Review animation code, add `:active` states, set `transform-origin` on popovers, choose easing curves. Use selectively — not every component needs it                       |
-| **frontend-design**       | Auto-triggers when building web components, pages, or applications    | Overall visual design direction — typography, color palettes, layout composition, distinctive aesthetics. Complements `emil-design-eng` (motion) and `shadcn` (composition) |
-| **web-design-guidelines** | Invoke for UI review/audit, accessibility checks, pre-PR quality gate | Run `/web-design-guidelines <file-or-pattern>` before merging any UI PR. Checks a11y, focus states, dark mode, hydration safety, forms, animation, touch                    |
+| Skill                     | Trigger                                                               | When to use                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **shadcn**                | Auto-triggers on `components.json` detection, shadcn component work   | Adding/composing shadcn components, using the CLI (`npx shadcn@latest add/search/docs`), styling with semantic tokens, form layout with `FieldGroup`/`Field` |
+| **frontend-design**       | Auto-triggers when building web components, pages, or applications    | Overall visual design direction — typography, color palettes, layout composition, distinctive aesthetics. Complements `shadcn` (composition)                 |
+| **web-design-guidelines** | Invoke for UI review/audit, accessibility checks, pre-PR quality gate | Run `/web-design-guidelines <file-or-pattern>` before merging any UI PR. Checks a11y, focus states, dark mode, hydration safety, forms, animation, touch     |
 
 ### Skill integration points
 
-- **Building a new component or page**: use `frontend-design` for visual direction + `shadcn` skill for composition patterns + semantic colors. If the component has motion, consult `emil-design-eng` for animation decisions.
+- **Building a new component or page**: use `frontend-design` for visual direction + `shadcn` skill for composition patterns + semantic colors.
 - **Before merging UI changes**: run `web-design-guidelines` on changed `.tsx` files as a quality gate.
-- **Animation/transition work**: always consult `emil-design-eng` — it provides specific duration/easing/transform-origin guidance that matches our Radix UI + Sonner stack.
 
 ## Diagram Skills
 
@@ -132,7 +128,6 @@ Domain rules (Zod validation, `withErrorHandler`, ISR/client split, image pipeli
 - ❌ Adding new static UI text directly in components — put it in the `UI_STRINGS` object in `src/lib/i18n.ts` under both `en` and `ja` keys, then access via `ui(locale, "key")`. Hard-coded English strings bypass translation entirely.
 - ❌ Calling `t()` / `tArray()` / `tJson()` on a field that has no `*Ja` column — add the column to the Prisma schema first (follow the `*Ja` nullable column convention) and select it in `public-queries.ts` before wiring the translation helper.
 - ❌ Assuming `portfolio` (dev) MCP tools affect production — the `portfolio` server hits `localhost:3000` (dev Neon branch). For production changes, use the `portfolio-prod` MCP tools instead (`mcp__portfolio-prod__*`), which target `https://asakurayuta.dev`. Always confirm which environment the user intends.
-
 
 ## Available Agents
 
