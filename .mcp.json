@@ -18,18 +18,6 @@
       "command": "npx",
       "args": ["@playwright/mcp@latest", "--headless"],
       "env": {}
-    },
-    "github": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["@modelcontextprotocol/server-github"],
-      "env": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": ""
-      }
-    },
-    "neon": {
-      "type": "http",
-      "url": "https://mcp.neon.tech/mcp"
     }
   }
 }

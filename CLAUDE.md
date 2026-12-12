@@ -30,4 +30,4 @@ Claude Code uses Anthropic model families for its built-in agent routing. Codex 
 
 ### MCP servers (Claude Code only)
 
-- **neon** (`mcp__neon__*`) — Hosted Neon MCP server (`https://mcp.neon.tech/mcp`, Streamable HTTP). Branch/project management, usage metrics, and SQL against the Neon project. Auth is per-user OAuth — authorize via `/mcp` in an interactive session; **no API key is stored in `.mcp.json`** (that file is committed). ⚠️ This server can create and delete branches and run SQL against the **production** branch — confirm the target branch before any mutation. The deprecated local `@neondatabase/mcp-server-neon` package is not used. See also the **Neon CLI** under §Commands.
+- **Neon**: use the Neon connector on the claude.ai account, not a server in `.mcp.json`. It signs in once with OAuth and works in every Claude app. ⚠️ It can create and delete branches and run SQL against the **production** branch — confirm the target branch before any mutation. See also the **Neon CLI** under §Commands.
