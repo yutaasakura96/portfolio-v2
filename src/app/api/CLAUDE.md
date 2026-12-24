@@ -152,9 +152,12 @@ const where: Prisma.ProjectWhereInput = {};
 After any mutation that affects a public page, call `revalidatePath` for every affected route. Common pairs:
 
 - Project create/update/delete → `revalidatePath("/projects")` and `revalidatePath("/")` if `featured`.
-- Project update by slug → also `revalidatePath(`/projects/${slug}`)`.
+- Project or post by slug → `revalidateDetailPages("/projects", [existing.slug, project.slug])` from `@/lib/revalidate`. Pass both slugs so a renamed or unpublished page does not stay cached. It also refreshes the share image.
+- Site settings → `revalidatePath("/", "layout")`, because the shared layout shows them.
 - Blog post → `/blog` and `/blog/${slug}`.
-- Hero / About / Settings → `/`.
+- Hero / About → `/` (About also `/about`).
+
+Any update or upsert of an entity with `*Ja` columns must spread `clearStaleTranslations(model, existing, data)` from `@/lib/stale-translations` into its update data. Otherwise text removed in English stays public in Japanese.
 
 ## Rate Limiting
 

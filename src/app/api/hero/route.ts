@@ -1,6 +1,7 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { Prisma, prisma } from "@/lib/prisma-client";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { heroUpdateSchema } from "@/lib/validations/hero";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -40,6 +41,10 @@ export const PUT = withErrorHandler(async (request: NextRequest) => {
       bio: parsed.data.bio,
       resumeUrl: parsed.data.resumeUrl,
       ctaButtons: parsed.data.ctaButtons ?? Prisma.JsonNull,
+      ...clearStaleTranslations("hero", existingHero, {
+        ...parsed.data,
+        ctaButtons: parsed.data.ctaButtons ?? null,
+      }),
     },
     create: {
       headline: parsed.data.headline,

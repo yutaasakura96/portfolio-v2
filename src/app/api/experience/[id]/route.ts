@@ -1,6 +1,7 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { prisma } from "@/lib/prisma-client";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { experienceUpdateSchema } from "@/lib/validations/experience";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -31,7 +32,7 @@ export const PUT = withErrorHandler(
 
     const experience = await prisma.experience.update({
       where: { id },
-      data,
+      data: { ...data, ...clearStaleTranslations("experience", existing, data) },
     });
 
     revalidatePath("/about");

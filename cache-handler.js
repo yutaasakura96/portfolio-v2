@@ -46,6 +46,11 @@
 
 const TAGS_HEADER = "x-next-cache-tags"; // NEXT_CACHE_TAGS_HEADER
 const TAGS_KEY = "isr:tags";
+/**
+ * Marker field written once into the tag manifest. If it is missing, the manifest
+ * was lost (or never existed), so copies made before now cannot be trusted.
+ */
+const EPOCH_FIELD = "__epoch";
 const ENTRY_TTL_SECONDS = 172800; // 48h — outlives a deploy, GCs old builds
 /**
  * Timeout budget for a Redis round trip.
@@ -147,7 +152,13 @@ async function redis(commands) {
     if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
     const json = await res.json();
     if (DEBUG) console.log(`[isr-cache] redis ok in ${Date.now() - started}ms`);
-    return Array.isArray(json) ? json.map((r) => r.result) : null;
+    // A pipeline answers 200 even when a command in it failed.
+    const failed = Array.isArray(json) ? json.find((r) => r?.error) : { error: "bad reply" };
+    if (failed) {
+      console.error("[isr-cache] redis command failed:", String(failed.error));
+      return null;
+    }
+    return json.map((r) => r.result);
   } catch (err) {
     circuitOpenUntil = Date.now() + CIRCUIT_OPEN_MS;
     console.error(
@@ -168,6 +179,17 @@ let loggedInit = false;
 /** @type {Map<string, {expired: number}>} */
 let tagManifest = new Map();
 let tagManifestFetchedAt = 0;
+/**
+ * False until this process has read the shared manifest once. Until then an
+ * invalidation may exist that we do not know about.
+ */
+let manifestKnown = false;
+/**
+ * Invalidations that Redis has not confirmed. They are kept across manifest
+ * refreshes and retried, otherwise the next refresh would forget them.
+ * @type {Map<string, {expired: number}>}
+ */
+const unsavedTags = new Map();
 
 /**
  * The entry cache is MODULE-level, not per-handler-instance.
@@ -265,7 +287,32 @@ module.exports = class RedisIsrCacheHandler {
         if (Number.isFinite(expired)) next.set(tag, { expired });
       }
     }
+    if (!next.has(EPOCH_FIELD)) {
+      const now = Date.now();
+      if (!(await redis([["HSETNX", TAGS_KEY, EPOCH_FIELD, String(now)]]))) return;
+      next.set(EPOCH_FIELD, { expired: now });
+    }
+    for (const [tag, entry] of unsavedTags) {
+      if ((next.get(tag)?.expired ?? 0) >= entry.expired) unsavedTags.delete(tag);
+      else next.set(tag, entry);
+    }
     tagManifest = next;
+    manifestKnown = true;
+    if (unsavedTags.size) await this.saveTags([...unsavedTags]);
+  }
+
+  /**
+   * Write invalidations to the shared manifest. Unconfirmed ones stay in
+   * `unsavedTags` and are retried by `loadTags`.
+   * @param {[string, {expired: number}][]} entries
+   */
+  async saveTags(entries) {
+    const args = entries.flatMap(([tag, entry]) => [tag, String(entry.expired)]);
+    if (!(await redis([["HSET", TAGS_KEY, ...args]]))) return false;
+    for (const [tag, entry] of entries) {
+      if (unsavedTags.get(tag) === entry) unsavedTags.delete(tag);
+    }
+    return true;
   }
 
   /**
@@ -276,7 +323,7 @@ module.exports = class RedisIsrCacheHandler {
    */
   expired(tags, lastModified) {
     const now = Date.now();
-    for (const tag of tags) {
+    for (const tag of [EPOCH_FIELD, ...tags]) {
       const entry = tagManifest.get(tag);
       if (entry && entry.expired <= now && entry.expired > lastModified) return true;
     }
@@ -302,6 +349,10 @@ module.exports = class RedisIsrCacheHandler {
     if (local && !this.expired(RedisIsrCacheHandler.tagsOf(local), local.lastModified)) {
       return local;
     }
+
+    // Without the manifest we cannot tell whether a stored copy was invalidated, so
+    // render from the database once; `set` then keeps the result in this process.
+    if (!DISABLED && !manifestKnown) return null;
 
     const out = await redis([["GET", this.entryKey(key)]]);
     if (out && typeof out[0] === "string") {
@@ -379,8 +430,9 @@ module.exports = class RedisIsrCacheHandler {
 
   /**
    * Record a tag invalidation. Applied locally FIRST so this instance is
-   * correct even if the Redis write fails; a lost write self-heals within the
-   * page's `revalidate` window, which is why that stays a finite number.
+   * correct even if the Redis write fails. A failed write is retried on later
+   * requests; if the process ends first, it self-heals within the page's
+   * `revalidate` window, which is why that stays a finite number.
    * @param {string | string[]} tags
    */
   async revalidateTag(tags) {
@@ -388,15 +440,17 @@ module.exports = class RedisIsrCacheHandler {
     if (!list.length) return;
 
     const now = Date.now();
-    for (const tag of list) tagManifest.set(tag, { expired: now });
+    /** @type {[string, {expired: number}][]} */
+    const entries = list.map((tag) => [tag, { expired: now }]);
+    for (const [tag, entry] of entries) {
+      tagManifest.set(tag, entry);
+      if (!DISABLED) unsavedTags.set(tag, entry);
+    }
 
     // The manifest is deliberately NOT build-scoped: an invalidation issued
     // during a deploy must still apply to the build that follows it.
-    const args = [];
-    for (const tag of list) args.push(tag, String(now));
-    const ok = await redis([["HSET", TAGS_KEY, ...args]]);
-    if (!ok) {
-      console.error(`[isr-cache] REVALIDATION LOST (redis down) for tags: ${list.join(", ")}`);
+    if (!(await this.saveTags(entries)) && !DISABLED) {
+      console.error(`[isr-cache] REVALIDATION NOT SAVED, will retry, tags: ${list.join(", ")}`);
     }
   }
 

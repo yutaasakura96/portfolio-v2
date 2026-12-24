@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
+import { pickImportMatch } from "@/lib/import-export/import-match";
 import { lookupUniqueKey } from "@/lib/import-export/validation-helpers";
 import { prisma } from "@/lib/prisma-client";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
@@ -48,7 +49,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   await prisma.$transaction(async (tx) => {
     for (const item of items) {
       const where = lookupUniqueKey(config, item as Record<string, unknown>);
-      const existing = where ? await tx.skill.findFirst({ where }) : null;
+      const existing = where
+        ? pickImportMatch(await tx.skill.findMany({ where, take: 2 }), mode)
+        : null;
 
       if (existing) {
         if (mode === "create") {

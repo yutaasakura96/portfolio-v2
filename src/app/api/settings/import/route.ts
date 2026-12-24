@@ -3,6 +3,7 @@ import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
 import { prisma } from "@/lib/prisma-client";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
 
@@ -33,12 +34,14 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   await prisma.siteSettings.upsert({
     where: { id },
     create: { id, ...(parsed.data as Record<string, unknown>) } as never,
-    update: parsed.data as never,
+    update: {
+      ...(parsed.data as object),
+      ...clearStaleTranslations("siteSettings", existing, parsed.data as object),
+    } as never,
   });
 
-  for (const p of config.revalidatePaths) {
-    revalidatePath(p);
-  }
+  // The shared layout shows the settings, so every public page is affected.
+  revalidatePath("/", "layout");
 
   return Response.json({ data: { created: 0, updated: 1, skipped: 0 } });
 });

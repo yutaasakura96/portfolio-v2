@@ -46,6 +46,7 @@ function makePost(body: unknown): NextRequest {
 function makeTxMock(overrides: Record<string, Record<string, Mock>> = {}) {
   const defaultModel = {
     findFirst: vi.fn().mockResolvedValue(null),
+    findMany: vi.fn().mockResolvedValue([]),
     create: vi.fn().mockResolvedValue({ id: "new-1" }),
     update: vi.fn().mockResolvedValue({ id: "existing-1" }),
     upsert: vi.fn().mockResolvedValue({ id: "upserted-1" }),
@@ -114,7 +115,7 @@ describe("POST /api/admin/import/unified", () => {
   describe("collection import — create mode", () => {
     it("should create new items and return counts", async () => {
       const skillModel = {
-        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn().mockResolvedValue({ id: "s1" }),
         update: vi.fn(),
         upsert: vi.fn(),
@@ -140,7 +141,7 @@ describe("POST /api/admin/import/unified", () => {
 
     it("should skip existing items in create mode", async () => {
       const skillModel = {
-        findFirst: vi.fn().mockResolvedValue({ id: "existing-skill" }),
+        findMany: vi.fn().mockResolvedValue([{ id: "existing-skill" }]),
         create: vi.fn(),
         update: vi.fn(),
         upsert: vi.fn(),
@@ -168,7 +169,7 @@ describe("POST /api/admin/import/unified", () => {
   describe("collection import — upsert mode", () => {
     it("should update existing items in upsert mode", async () => {
       const skillModel = {
-        findFirst: vi.fn().mockResolvedValue({ id: "existing-skill" }),
+        findMany: vi.fn().mockResolvedValue([{ id: "existing-skill" }]),
         create: vi.fn(),
         update: vi.fn().mockResolvedValue({ id: "existing-skill" }),
         upsert: vi.fn(),

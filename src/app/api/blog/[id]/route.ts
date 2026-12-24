@@ -3,6 +3,8 @@ import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { deleteS3Folder } from "@/lib/aws/s3";
 import { prisma } from "@/lib/prisma-client";
 import { calculateReadingTime } from "@/lib/reading-time";
+import { revalidateDetailPages } from "@/lib/revalidate";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { blogPostUpdateSchema } from "@/lib/validations/blog";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -82,14 +84,12 @@ export const PUT = withErrorHandler(
         ...data,
         readTime,
         publishedAt,
+        ...clearStaleTranslations("blogPost", existing, data),
       },
     });
 
     revalidatePath("/blog");
-    revalidatePath(`/blog/${existing.slug}`);
-    if (data.slug && data.slug !== existing.slug) {
-      revalidatePath(`/blog/${data.slug}`);
-    }
+    revalidateDetailPages("/blog", [existing.slug, data.slug ?? existing.slug]);
     revalidatePath("/");
 
     return Response.json({ data: post });
@@ -113,7 +113,7 @@ export const DELETE = withErrorHandler(
     await prisma.blogPost.delete({ where: { id } });
 
     revalidatePath("/blog");
-    revalidatePath(`/blog/${post.slug}`);
+    revalidateDetailPages("/blog", [post.slug]);
     revalidatePath("/");
 
     return new Response(null, { status: 204 });

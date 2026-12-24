@@ -9,6 +9,9 @@ export const metadata: Metadata = {
     "Get in touch with Yuta Asakura. Send a message through the contact form for project inquiries or collaboration.",
 };
 
+// Backstop: the shared layout shows the site settings.
+export const revalidate = 3600;
+
 export default function ContactPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 sm:px-6 py-12">

@@ -1,6 +1,7 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { prisma } from "@/lib/prisma-client";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { siteSettingsUpdateSchema } from "@/lib/validations/settings";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -52,11 +53,13 @@ export const PUT = withErrorHandler(async (request: NextRequest) => {
       )
     : Prisma.JsonNull;
 
+  const existing = await prisma.siteSettings.findUnique({ where: { id: "default" } });
   const settings = await prisma.siteSettings.upsert({
     where: { id: "default" },
     update: {
       ...parsed.data,
       socialLinks,
+      ...clearStaleTranslations("siteSettings", existing, parsed.data),
     },
     create: {
       id: "default",
@@ -65,8 +68,8 @@ export const PUT = withErrorHandler(async (request: NextRequest) => {
     },
   });
 
-  revalidatePath("/");
-  revalidatePath("/contact");
+  // The shared layout shows the settings, so every public page is affected.
+  revalidatePath("/", "layout");
 
   return Response.json({ data: settings });
 });

@@ -154,12 +154,12 @@ async function translateHero(apiKey: string): Promise<number> {
   const hero = await prisma.hero.findFirst();
   if (hero) {
     try {
-      const raw = await callHaiku(apiKey, {
+      const source = {
         headline: hero.headline,
         subheadline: hero.subheadline ?? "",
         bio: hero.bio,
-      });
-      const translated = validateTranslatedRecord(raw, ["headline", "subheadline", "bio"]);
+      };
+      const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
       if (!translated) return 0;
 
       let ctaButtonsJa: Prisma.InputJsonValue | typeof Prisma.JsonNull = Prisma.JsonNull;
@@ -200,15 +200,14 @@ async function translateAbout(apiKey: string): Promise<number> {
   const about = await prisma.aboutPage.findUnique({ where: { id: "default" } });
   if (about) {
     try {
-      const keys = ["heading", "subheading", "profileTitle", "introHeadline", "introBio"];
-      const raw = await callHaiku(apiKey, {
+      const source = {
         heading: about.heading,
         subheading: about.subheading,
         profileTitle: about.profileTitle ?? "",
         introHeadline: about.introHeadline ?? "",
         introBio: about.introBio ?? "",
-      });
-      const translated = validateTranslatedRecord(raw, keys);
+      };
+      const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
       if (!translated) return 0;
 
       await prisma.aboutPage.update({
@@ -232,13 +231,20 @@ async function translateAbout(apiKey: string): Promise<number> {
 
 async function translateSettings(apiKey: string): Promise<number> {
   const settings = await prisma.siteSettings.findUnique({ where: { id: "default" } });
+  if (settings && !settings.siteDescription) {
+    // Nothing to translate: drop a copy left over from a removed description.
+    if (!settings.siteDescriptionJa) return 0;
+    await prisma.siteSettings.update({
+      where: { id: "default" },
+      data: { siteDescriptionJa: null },
+    });
+    return 1;
+  }
   if (settings?.siteDescription) {
     try {
-      const raw = await callHaiku(apiKey, {
-        siteDescription: settings.siteDescription,
-      });
-      const translated = validateTranslatedRecord(raw, ["siteDescription"]);
-      if (!translated?.siteDescription) return 0;
+      const source = { siteDescription: settings.siteDescription };
+      const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
+      if (!translated) return 0;
 
       await prisma.siteSettings.update({
         where: { id: "default" },
@@ -253,37 +259,40 @@ async function translateSettings(apiKey: string): Promise<number> {
   return 0;
 }
 
-function validateTranslatedRecord(
+const MAX_TRANSLATED_LENGTH = 10000;
+
+/**
+ * Checks a reply against the English source it translates. Returns null unless
+ * every non-empty source field came back usable, so a dropped field counts as a
+ * failure instead of silently leaving an old translation in place. Fields that are
+ * empty in English stay empty.
+ */
+function validateTranslatedRecord<K extends string>(
   raw: unknown,
-  expectedKeys: string[]
-): Record<string, string> | null {
+  source: Record<K, string>
+): Record<K, string> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const result: Record<string, string> = {};
-  for (const key of expectedKeys) {
-    const val = (raw as Record<string, unknown>)[key];
-    if (typeof val === "string" && val.length <= 10000) {
-      result[key] = val;
+  const result = {} as Record<K, string>;
+  for (const key of Object.keys(source) as K[]) {
+    if (!source[key]) {
+      result[key] = "";
+      continue;
     }
+    const val = (raw as Record<string, unknown>)[key];
+    if (typeof val !== "string" || !val || val.length > MAX_TRANSLATED_LENGTH) return null;
+    result[key] = val;
   }
-  return Object.keys(result).length > 0 ? result : null;
+  return result;
 }
 
-function validateTranslatedArray<T extends { id: string }>(
-  raw: unknown,
-  validIds: Set<string>,
-  expectedKeys: string[]
-): T[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((item): item is T => {
-    if (!item || typeof item !== "object") return false;
-    const rec = item as Record<string, unknown>;
-    if (typeof rec.id !== "string" || !validIds.has(rec.id)) return false;
-    for (const key of expectedKeys) {
-      const val = rec[key];
-      if (val !== undefined && typeof val !== "string" && !Array.isArray(val)) return false;
-    }
-    return true;
-  });
+/** Items of a list reply, by source id. Items without a known id are ignored. */
+function translatedItemsById(raw: unknown): Map<string, Record<string, unknown>> {
+  if (!Array.isArray(raw)) return new Map();
+  return new Map(
+    raw
+      .filter((item) => item && typeof item === "object" && typeof item.id === "string")
+      .map((item) => [item.id, item])
+  );
 }
 
 async function translateProject(apiKey: string, id: string): Promise<number> {
@@ -291,16 +300,15 @@ async function translateProject(apiKey: string, id: string): Promise<number> {
   if (!project) return 0;
 
   try {
-    const keys = ["title", "shortDescription", "description", "problem", "solution", "role"];
-    const raw = await callHaiku(apiKey, {
+    const source = {
       title: project.title,
       shortDescription: project.shortDescription,
       description: project.description ?? "",
       problem: project.problem ?? "",
       solution: project.solution ?? "",
       role: project.role ?? "",
-    });
-    const translated = validateTranslatedRecord(raw, keys);
+    };
+    const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
     if (!translated) return 0;
 
     await prisma.project.update({
@@ -327,17 +335,9 @@ async function translateBlogPost(apiKey: string, id: string): Promise<number> {
   if (!post) return 0;
 
   try {
-    const keys = ["title", "content", "excerpt"];
-    const raw = await callHaiku(
-      apiKey,
-      {
-        title: post.title,
-        content: post.content,
-        excerpt: post.excerpt,
-      },
-      post.content.length > 3000 ? 8192 : 4096
-    );
-    const translated = validateTranslatedRecord(raw, keys);
+    const source = { title: post.title, content: post.content, excerpt: post.excerpt };
+    const raw = await callHaiku(apiKey, source, post.content.length > 3000 ? 8192 : 4096);
+    const translated = validateTranslatedRecord(raw, source);
     if (!translated) return 0;
 
     await prisma.blogPost.update({
@@ -360,7 +360,6 @@ async function translateExperience(apiKey: string): Promise<number> {
   const experiences = await prisma.experience.findMany({ where: { visible: true } });
   if (experiences.length > 0) {
     try {
-      const validIds = new Set(experiences.map((exp) => exp.id));
       const input = experiences.map((exp) => ({
         id: exp.id,
         role: exp.role,
@@ -368,25 +367,29 @@ async function translateExperience(apiKey: string): Promise<number> {
         highlights: exp.highlights,
       }));
 
-      const raw = await callHaiku(apiKey, input, 8192);
-      const translated = validateTranslatedArray<{
-        id: string;
-        role: string;
-        description: string;
-        highlights: string[];
-      }>(raw, validIds, ["role", "description", "highlights"]);
+      const replies = translatedItemsById(await callHaiku(apiKey, input, 8192));
+      let count = 0;
 
-      for (const item of translated) {
+      for (const { id, highlights, ...source } of input) {
+        const reply = replies.get(id);
+        const translated = validateTranslatedRecord(reply, source);
+        const highlightsJa = reply?.highlights;
+        if (
+          !translated ||
+          !Array.isArray(highlightsJa) ||
+          highlightsJa.length !== highlights.length ||
+          !highlightsJa.every((item) => typeof item === "string")
+        ) {
+          console.error(`Incomplete translation for experience ${id}`);
+          continue;
+        }
         await prisma.experience.update({
-          where: { id: item.id },
-          data: {
-            roleJa: typeof item.role === "string" ? item.role : undefined,
-            descriptionJa: typeof item.description === "string" ? item.description : undefined,
-            highlightsJa: Array.isArray(item.highlights) ? item.highlights : [],
-          },
+          where: { id },
+          data: { roleJa: translated.role, descriptionJa: translated.description, highlightsJa },
         });
+        count++;
       }
-      return translated.length;
+      return count;
     } catch (e) {
       console.error("Failed to translate experience:", e);
     }
@@ -399,31 +402,31 @@ async function translateEducation(apiKey: string): Promise<number> {
   const educations = await prisma.education.findMany({ where: { visible: true } });
   if (educations.length > 0) {
     try {
-      const validIds = new Set(educations.map((edu) => edu.id));
       const input = educations.map((edu) => ({
         id: edu.id,
         degree: edu.degree,
         achievements: edu.achievements ?? "",
       }));
 
-      const raw = await callHaiku(apiKey, input);
-      const translated = validateTranslatedArray<{
-        id: string;
-        degree: string;
-        achievements: string;
-      }>(raw, validIds, ["degree", "achievements"]);
+      const replies = translatedItemsById(await callHaiku(apiKey, input));
+      let count = 0;
 
-      for (const item of translated) {
+      for (const { id, ...source } of input) {
+        const translated = validateTranslatedRecord(replies.get(id), source);
+        if (!translated) {
+          console.error(`Incomplete translation for education ${id}`);
+          continue;
+        }
         await prisma.education.update({
-          where: { id: item.id },
+          where: { id },
           data: {
-            degreeJa: typeof item.degree === "string" ? item.degree : undefined,
-            achievementsJa:
-              typeof item.achievements === "string" ? item.achievements || null : null,
+            degreeJa: translated.degree,
+            achievementsJa: translated.achievements || null,
           },
         });
+        count++;
       }
-      return translated.length;
+      return count;
     } catch (e) {
       console.error("Failed to translate education:", e);
     }

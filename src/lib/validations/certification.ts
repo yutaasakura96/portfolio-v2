@@ -20,8 +20,9 @@ const certificationFields = {
 
 export const certificationCreateSchema = z.object({
   ...certificationFields,
-  displayOrder: certificationFields.displayOrder.default(0),
-  visible: certificationFields.visible.default(true),
+  // No defaults: an import would write them over stored values. The database has them.
+  displayOrder: certificationFields.displayOrder.optional(),
+  visible: certificationFields.visible.optional(),
 });
 
 export const certificationUpdateSchema = z.object(certificationFields).partial();

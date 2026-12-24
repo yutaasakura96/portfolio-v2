@@ -15,8 +15,9 @@ const skillFields = {
 
 export const skillCreateSchema = z.object({
   ...skillFields,
-  displayOrder: skillFields.displayOrder.default(0),
-  visible: skillFields.visible.default(true),
+  // No defaults: an import would write them over stored values. The database has them.
+  displayOrder: skillFields.displayOrder.optional(),
+  visible: skillFields.visible.optional(),
 });
 
 export const skillUpdateSchema = z.object(skillFields).partial();

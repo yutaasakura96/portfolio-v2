@@ -43,6 +43,8 @@ export async function rateLimit(
   try {
     const limiter = getLimiter(limit, windowMs);
     const result = await limiter.limit(key);
+    // The library reports success when Redis does not answer in time.
+    if (result.reason === "timeout") throw new Error("Upstash rate limit check timed out");
     return {
       success: result.success,
       remaining: result.remaining,

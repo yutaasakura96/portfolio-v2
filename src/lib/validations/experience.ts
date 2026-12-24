@@ -18,10 +18,11 @@ const experienceFields = {
 export const experienceCreateSchema = z
   .object({
     ...experienceFields,
-    highlights: experienceFields.highlights.default([]),
-    techTags: experienceFields.techTags.default([]),
-    displayOrder: experienceFields.displayOrder.default(0),
-    visible: experienceFields.visible.default(true),
+    // No defaults: an import would write them over stored values. The database has them.
+    highlights: experienceFields.highlights.optional(),
+    techTags: experienceFields.techTags.optional(),
+    displayOrder: experienceFields.displayOrder.optional(),
+    visible: experienceFields.visible.optional(),
   })
   .refine((data) => !data.endDate || data.startDate < data.endDate, {
     message: "End date must be after start date",

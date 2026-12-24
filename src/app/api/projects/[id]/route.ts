@@ -1,6 +1,8 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { prisma } from "@/lib/prisma-client";
+import { revalidateDetailPages } from "@/lib/revalidate";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { projectUpdateSchema } from "@/lib/validations/project";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -60,11 +62,11 @@ export const PUT = withErrorHandler(
 
     const project = await prisma.project.update({
       where: { id },
-      data,
+      data: { ...data, ...clearStaleTranslations("project", existing, data) },
     });
 
     revalidatePath("/projects");
-    revalidatePath(`/projects/${project.slug}`);
+    revalidateDetailPages("/projects", [existing.slug, project.slug]);
     if (project.featured || existing.featured) {
       revalidatePath("/");
     }
@@ -86,7 +88,7 @@ export const DELETE = withErrorHandler(
     await prisma.project.delete({ where: { id } });
 
     revalidatePath("/projects");
-    revalidatePath(`/projects/${existing.slug}`);
+    revalidateDetailPages("/projects", [existing.slug]);
     if (existing.featured) {
       revalidatePath("/");
     }

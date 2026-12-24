@@ -3,9 +3,11 @@ import { z } from "zod";
 import { requireAuth } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
+import { pickImportMatch } from "@/lib/import-export/import-match";
 import { lookupUniqueKey } from "@/lib/import-export/validation-helpers";
 import { prisma } from "@/lib/prisma-client";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
 
@@ -48,13 +50,21 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   await prisma.$transaction(async (tx) => {
     for (const item of items) {
       const where = lookupUniqueKey(config, item as Record<string, unknown>);
-      const existing = where ? await tx.education.findFirst({ where }) : null;
+      const existing = where
+        ? pickImportMatch(await tx.education.findMany({ where, take: 2 }), mode)
+        : null;
 
       if (existing) {
         if (mode === "create") {
           skipped++;
         } else {
-          await tx.education.update({ where: { id: existing.id }, data: item as never });
+          await tx.education.update({
+            where: { id: existing.id },
+            data: {
+              ...(item as object),
+              ...clearStaleTranslations("education", existing, item as object),
+            } as never,
+          });
           updated++;
         }
       } else {

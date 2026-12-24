@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma-client";
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { withErrorHandler, ApiError, ErrorCodes } from "@/lib/errors";
 import { skillUpdateSchema } from "@/lib/validations/skill";
-import { deleteImageVariants } from "@/lib/aws/s3";
 import { revalidatePath } from "next/cache";
 
 export const PUT = withErrorHandler(
@@ -56,14 +55,8 @@ export const DELETE = withErrorHandler(
       throw new ApiError("Skill not found", 404, ErrorCodes.NOT_FOUND);
     }
 
-    if (existing.iconUrl) {
-      const cfUrl = process.env.NEXT_PUBLIC_CLOUDFRONT_URL;
-      if (cfUrl && existing.iconUrl.startsWith(cfUrl)) {
-        const key = existing.iconUrl.slice(cfUrl.length + 1);
-        await deleteImageVariants(key).catch(() => {});
-      }
-    }
-
+    // iconUrl is supplied by the caller, so it does not prove which stored file belongs
+    // to this skill. Files are deleted only through DELETE /api/upload.
     await prisma.skill.delete({ where: { id } });
 
     revalidatePath("/about");

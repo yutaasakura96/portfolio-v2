@@ -1,6 +1,7 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { prisma } from "@/lib/prisma-client";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { aboutPageUpdateSchema } from "@/lib/validations/about";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -30,12 +31,17 @@ export const PUT = withErrorHandler(async (request: NextRequest) => {
     );
   }
 
+  const existing = await prisma.aboutPage.findUnique({ where: { id: "default" } });
   const aboutPage = await prisma.aboutPage.upsert({
     where: { id: "default" },
-    update: parsed.data,
+    update: {
+      ...parsed.data,
+      ...clearStaleTranslations("aboutPage", existing, parsed.data),
+    },
     create: { id: "default", ...parsed.data },
   });
 
+  revalidatePath("/");
   revalidatePath("/about");
 
   return Response.json({ data: aboutPage });

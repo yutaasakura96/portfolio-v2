@@ -19,8 +19,9 @@ const educationFields = {
 
 export const educationCreateSchema = z.object({
   ...educationFields,
-  displayOrder: educationFields.displayOrder.default(0),
-  visible: educationFields.visible.default(true),
+  // No defaults: an import would write them over stored values. The database has them.
+  displayOrder: educationFields.displayOrder.optional(),
+  visible: educationFields.visible.optional(),
 });
 
 export const educationUpdateSchema = z.object(educationFields).partial();

@@ -1,10 +1,13 @@
 import { requireAuth } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
+import { pickImportMatch } from "@/lib/import-export/import-match";
 import { IMPORT_ORDER, unifiedImportBodySchema } from "@/lib/import-export/unified-import";
 import { lookupUniqueKey } from "@/lib/import-export/validation-helpers";
 import { prisma } from "@/lib/prisma-client";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
+import { revalidateDetailPages } from "@/lib/revalidate";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
 
@@ -23,7 +26,7 @@ async function importCollectionItems(
   let skipped = 0;
   const affectedSlugs: string[] = [];
   const model = (tx as never)[config.prismaModel] as {
-    findFirst: (args: { where: Record<string, unknown> }) => Promise<{ id: string } | null>;
+    findMany: (args: { where: Record<string, unknown>; take: number }) => Promise<{ id: string }[]>;
     create: (args: { data: unknown }) => Promise<unknown>;
     update: (args: { where: { id: string }; data: unknown }) => Promise<unknown>;
   };
@@ -33,13 +36,16 @@ async function importCollectionItems(
 
   for (const item of items) {
     const where = lookupUniqueKey(config, item);
-    const existing = where ? await model.findFirst({ where }) : null;
+    const existing = where ? pickImportMatch(await model.findMany({ where, take: 2 }), mode) : null;
 
     if (existing) {
       if (mode === "create") {
         skipped++;
       } else {
-        await model.update({ where: { id: existing.id }, data: item });
+        await model.update({
+          where: { id: existing.id },
+          data: { ...item, ...clearStaleTranslations(config.prismaModel, existing, item) },
+        });
         updated++;
         if (slugField && typeof item[slugField] === "string") {
           affectedSlugs.push(item[slugField] as string);
@@ -77,7 +83,7 @@ async function importSingletonItem(
   await model.upsert({
     where: { id },
     create: { id, ...data },
-    update: data,
+    update: { ...data, ...clearStaleTranslations(config.prismaModel, existing, data) },
   });
 
   return { created: existing ? 0 : 1, updated: existing ? 1 : 0, skipped: 0 };
@@ -110,7 +116,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const { mode, ...entities } = parsed.data;
   const results: Record<string, ImportResult> = {};
   const allRevalidatePaths = new Set<string>();
-  const detailPaths: string[] = [];
+  const detailSlugs = new Map<string, string[]>();
 
   await prisma.$transaction(
     async (tx) => {
@@ -136,9 +142,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
           results[entityKey] = result;
 
           if (config.detailPathPrefix) {
-            for (const slug of result.affectedSlugs) {
-              detailPaths.push(`${config.detailPathPrefix}/${slug}`);
-            }
+            detailSlugs.set(config.detailPathPrefix, result.affectedSlugs);
           }
         }
 
@@ -153,9 +157,11 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   for (const p of allRevalidatePaths) {
     revalidatePath(p);
   }
-  for (const p of detailPaths) {
-    revalidatePath(p);
+  for (const [prefix, slugs] of detailSlugs) {
+    revalidateDetailPages(prefix, slugs);
   }
+  // The shared layout shows the settings, so every public page is affected.
+  if (results.settings) revalidatePath("/", "layout");
 
   let totalCreated = 0;
   let totalUpdated = 0;

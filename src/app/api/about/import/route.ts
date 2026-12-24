@@ -3,6 +3,7 @@ import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
 import { prisma } from "@/lib/prisma-client";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
+import { clearStaleTranslations } from "@/lib/stale-translations";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
 
@@ -33,7 +34,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   await prisma.aboutPage.upsert({
     where: { id },
     create: { id, ...(parsed.data as Record<string, unknown>) } as never,
-    update: parsed.data as never,
+    update: {
+      ...(parsed.data as object),
+      ...clearStaleTranslations("aboutPage", existing, parsed.data as object),
+    } as never,
   });
 
   for (const p of config.revalidatePaths) {
