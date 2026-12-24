@@ -1,19 +1,17 @@
 #!/bin/bash
-# PreToolUse hook: run type-check before any git commit command.
-# Reads tool input from stdin JSON, checks if it's a git commit, gates on tsc.
+# PreToolUse hook: block `git commit` unless type-check passes.
+# Exit 2 blocks the command; stderr is what the agent sees.
 
 # Without this, `| tail` hides the failure and the commit is not blocked.
 set -o pipefail
 
-input=$(cat)
-command=$(echo "$input" | jq -r '.tool_input.command // empty')
+command=$(jq -r '.tool_input.command // empty')
 
-# Only gate on git commit commands
-echo "$command" | grep -qE '^git commit' || exit 0
+# Match a commit anywhere in the command, e.g. `git add . && git commit`, `git -C dir commit`.
+echo "$command" | grep -qE '(^|[;&|(])[[:space:]]*git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+commit([[:space:]]|$)' || exit 0
 
-# Run type-check — exit 2 blocks the tool call
-if ! npm run type-check --silent 2>&1 | tail -5; then
-  echo "type-check failed — commit blocked" >&2
+if ! npm run type-check --silent 2>&1 | tail -5 >&2; then
+  echo "type-check failed: commit blocked" >&2
   exit 2
 fi
 

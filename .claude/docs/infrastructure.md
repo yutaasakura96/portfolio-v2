@@ -136,12 +136,18 @@ Dev is a copy-on-write child of production. To refresh dev with current prod dat
 
 All three call `POST /projects/{project_id}/branches/{branch_id}/restore` with `{"source_branch_id": "<prod_branch_id>"}`.
 
-> **MCP server targeting:** The portfolio MCP server (`mcp/portfolio-server`) defaults to `http://localhost:3000` via `PORTFOLIO_BASE_URL`, which hits the **dev** Neon branch only. To mutate production content, hit `https://asakurayuta.dev/api/...` directly — MCP tool calls will NOT reach production unless `PORTFOLIO_BASE_URL` is overridden.
+> **MCP server targeting:** The portfolio MCP server (`mcp/portfolio-server`) defaults to `http://localhost:3000` via `PORTFOLIO_BASE_URL`, which hits the **dev** Neon branch only. To mutate production content, hit `https://asakurayuta.dev/api/...` directly — or use the `portfolio-prod` MCP server, which sets `PORTFOLIO_BASE_URL` to production.
+
+### Compute quota
+
+The free plan allows 100 CU-hours a month. `neon-quota-check.yml` monitors it. The API's `compute_time_seconds` resets each period, but the reset has lagged by about 27 hours, so check the console before trusting a high reading on the first day.
 
 ### Connection URL pattern
 
+Migrations use `DATABASE_URL` (see `prisma.config.ts`). `DIRECT_URL` is set but nothing reads it.
+
 - **Pooled (app queries):** `postgresql://neondb_owner:<pass>@<endpoint>-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
-- **Direct (migrations):** `postgresql://neondb_owner:<pass>@<endpoint>.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+- **Direct (unpooled):** `postgresql://neondb_owner:<pass>@<endpoint>.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
 
 ---
 
@@ -301,7 +307,7 @@ The app sends as `noreply@asakurayuta.dev` (the only `FromAddress` allowed by th
 ### Where each var lives
 
 - **Local dev (`.env`):** present (`.env`, 5.1 KB). Not in git.
-- **Local docs (`.env.example`):** committed template — see notes below for drift.
+- **Local docs (`.env.example`):** committed template.
 - **Production:** Amplify Console env vars on app `d2v4laatjpx2hq`. They're materialized into a `.env.production` file at build time by the `preBuild` step in [amplify.yml](amplify.yml) (Hosting Gen 1 limitation: SSR Lambdas don't get Console env vars injected at request time).
 
 ### Mapping: env var → AWS resource
@@ -324,19 +330,11 @@ The app sends as `noreply@asakurayuta.dev` (the only `FromAddress` allowed by th
 | `NEON_PROD_BRANCH_ID`                                 | Neon production branch `br-twilight-sky-a17ollvy`                                                                                                                                                                                                                                                               |
 | `NEON_DEV_BRANCH_ID`                                  | Neon dev branch `br-red-dawn-a12e2pyj`                                                                                                                                                                                                                                                                          |
 | `NEXT_PUBLIC_SENTRY_DSN`                              | Sentry (not AWS) — DSN for `@sentry/nextjs` SDK init; read by all three Sentry config files                                                                                                                                                                                                                     |
-| `SENTRY_AUTH_TOKEN`                                   | Sentry (not AWS) — build-time source map upload token; set in Amplify Console, not injected at runtime                                                                                                                                                                                                          |
+| `SENTRY_AUTH_TOKEN`                                   | Sentry (not AWS) — build-time source map upload, and read at runtime by the admin dashboard Sentry card                                                                                                                                                                                                         |
 | `SENTRY_ORG_SLUG` / `SENTRY_PROJECT_SLUG`             | Sentry (not AWS) — org + project slugs used by `/api/admin/dashboard-external` to fetch recent issues for the admin dashboard                                                                                                                                                                                   |
 | `AMPLIFY_APP_ID`                                      | Amplify app `d2v4laatjpx2hq` — used by `/api/admin/dashboard-external` (via `@aws-sdk/client-amplify`) to fetch recent build status for the admin dashboard; requires the `AmplifyReadAccess` IAM statement on `portfolio-admin`                                                                                |
 | `GA_PROPERTY_ID`                                      | Google Analytics GA4 property ID (not AWS) — used by the admin dashboard to surface a direct link to the GA4 property metrics page                                                                                                                                                                              |
 | `ANTHROPIC_API_KEY`                                   | Anthropic API key for Claude Haiku — used by `/api/admin/translate` for EN→JA content translation and `/api/admin/certifications/extract` to auto-fill form fields from certificate images. Translation is configured via Amplify Console + `amplify.yml`; certificate extraction degrades gracefully if unset. |
-
-### Drift between `.env.example` and Amplify Console
-
-| Issue                          | Detail                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Variable name mismatch         | `.env.example` uses `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Amplify (and the production runtime) use the `APP_AWS_*` prefix because Amplify Hosting reserves `AWS_*`. **Risk:** local dev that copies `.env.example` will not match production var names; SDK code that reads `APP_AWS_*` won't find creds locally. Either rename in `.env.example` to match Amplify, or read both. |
-| Missing from `.env.example`    | `COGNITO_REGION`, `AMPLIFY_DOMAIN`, `NEXT_PUBLIC_COGNITO_CLIENT_ID`, `NEXT_PUBLIC_COGNITO_DOMAIN` are set in Amplify but not documented in the template.                                                                                                                                                                                                                                                  |
-| Placeholder values out of date | `S3_BUCKET_NAME="portfolio-images-bucket"` in `.env.example` doesn't match the real `portfolio-v2-images-…` pattern. Cosmetic but misleading.                                                                                                                                                                                                                                                             |
 
 ---
 

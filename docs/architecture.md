@@ -79,7 +79,7 @@ portfolio-v2/
 │   ├── architecture.md        ← this file
 │   ├── diagrams/              Architecture and AWS diagrams (Excalidraw + draw.io + PNG)
 │   └── screenshots/           Static PNG screenshots (public + admin, 1440×900)
-└── .claude/                   Claude Code hooks, rules, docs, and agent definitions
+└── .claude/                   Claude Code hooks, commands, skills, and docs
 ```
 
 ---
@@ -240,13 +240,3 @@ JWT guard, the public/admin split, and the dual Neon branches:
 
 Editable source: [`docs/diagrams/architecture.excalidraw`](diagrams/architecture.excalidraw)
 (open in [excalidraw.com](https://excalidraw.com) or the VS Code Excalidraw extension).
-
-### Agentic development workflow
-
-How changes are built: the repo's own workflow spine (design → plan → task-by-task execution →
-TDD → verification → review → finish), with the project's three domain-executor agents
-(`db-agent`, `maintenance-agent`, `code-reviewer`) dispatched per task within it:
-
-![Agentic workflow diagram](diagrams/agentic-workflow.drawio.svg)
-
-The SVG embeds its own draw.io source — open it in draw.io to edit.

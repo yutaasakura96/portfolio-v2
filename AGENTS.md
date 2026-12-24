@@ -1,169 +1,52 @@
 # Portfolio v2
 
-Personal portfolio + admin CMS. Public-facing Next.js site backed by an admin dashboard, deployed to AWS Amplify with Neon Postgres.
+Bilingual (EN/JA) portfolio site plus an admin CMS. Next.js on AWS Amplify, Neon Postgres.
 
-> This is the canonical instruction file for every coding agent (Codex, Claude Code and others). [CLAUDE.md](CLAUDE.md) imports it and adds only Claude Code-specific notes. Edit shared guidance here, not there.
+This is the shared instruction file for every coding agent. It holds only what the code can't tell you; see `package.json` for versions and scripts. Area rules are in [src/CLAUDE.md](src/CLAUDE.md), [src/app/api/CLAUDE.md](src/app/api/CLAUDE.md) and [prisma/CLAUDE.md](prisma/CLAUDE.md). Claude Code loads them when you open files there; other agents should read the matching one first.
 
-## Tech Stack
+## Environments
 
-- **Framework:** Next.js (App Router, `proxy.ts` middleware), React, TypeScript (strict) — see @package.json for exact versions
-- **Database:** Prisma + Neon Postgres via `@prisma/adapter-neon` (`PrismaNeon` WebSocket adapter) + `@neondatabase/serverless`. Both packages are in `serverExternalPackages` to avoid Lambda bundling issues. **Two Neon branches with separate data:** `production` (`ep-wandering-butterfly`) used by Amplify/production, and `dev` (`ep-royal-resonance`) used by `localhost:3000`. The `.env` `DATABASE_URL` points at the dev branch — production credentials live in Amplify Console env vars. Content changes made via localhost or the MCP server only affect the dev database, not production.
-- **Styling:** TailwindCSS 4 + `@tailwindcss/postcss`, shadcn (Radix UI primitives), CVA + clsx + `tailwind-merge`
-- **Forms:** react-hook-form + `@hookform/resolvers` + Zod 4
-- **Server state:** TanStack React Query 5 (no Zustand — do not add)
-- **Auth:** AWS Cognito (Hosted UI, OAuth code flow) + jose for JWT verification, HTTP-only cookies
-- **AWS runtime:** Amplify Hosting Gen 1 (SSR), S3 (images), CloudFront (assets CDN), SES (email), `@aws-sdk/client-amplify` (dashboard build-status polling, dynamically imported)
-- **Images:** Sharp → WebP, served via CloudFront
-- **3D / WebGL:** `@react-three/fiber` + `@react-three/drei` + `three` — `HeroBlob.tsx` renders a morphing GLSL shader blob in the hero section with mouse interaction. `three` is pinned to `^0.182.0` (not `^0.184.x`) because r183 deprecated `THREE.Clock` but r3f v9.6.1 still uses it internally — upgrade only when r3f ships a Timer-based update. `HeroBlob` wraps the `Canvas` in a `WebGLErrorBoundary` class component to silently catch WebGL initialization failures on old browsers (Mobile Safari 13 / iOS 13) instead of crashing the page.
-- **Markdown:** remark + rehype (`remark-gfm`, `rehype-sanitize`, `rehype-slug`, `rehype-highlight`). `src/lib/markdown.ts` also exports `extractHeadings(markdown)` → `TocItem[]` (uses `github-slugger` to match `rehype-slug` IDs). Blog post pages render a `TableOfContents` client component (sticky desktop sidebar + collapsible mobile) when 2+ headings exist.
-- **Import/Export:** papaparse (CSV), unified JSON export/import (`/api/admin/export/unified`, `/api/admin/import/unified`) for full-site backup/restore
-- **i18n:** DB-driven bilingual support (EN + JA). `src/lib/locale.ts` defines `Locale = "en" | "ja"`. `src/lib/i18n.ts` exports `t()` (string fields), `tArray()` (string arrays), `tJson()` (JSON fields), `ui()` (static UI strings via `UI_STRINGS` map), and `localizeSkillCategory()`. `LocaleProvider` (`src/components/providers/LocaleProvider.tsx`) is a React Context with `localStorage` persistence (mirrors next-themes pattern). `useLocale` hook in `src/hooks/use-locale.ts`. `LanguageToggle` in `src/components/shared/LanguageToggle.tsx` (EN/JA toggle in the public Header). `LocalizedContent` components (`LocalizedText`, `LocalizedHtml`, `LocalizedUi`) in `src/components/public/LocalizedContent.tsx` for use inside Server Component pages. Translation API at `GET/POST /api/admin/translate` uses Claude Haiku (`claude-haiku-4-5-20251001`) with a plan-based, item-by-item workflow to translate content without hitting Amplify SSR timeouts. Prompt caching (`cache_control: {type: "ephemeral"}`) is enabled on the system prompt so sequential translation calls within a 5-minute window get cached input pricing. Admin UI at `/admin/translations`. Only 2 locales — do not add more without discussion. Skills and Certifications content stays English (technical terms); section headings are translated.
-- **Toasts:** Sonner. **Icons:** lucide-react. **Fonts:** Geist.
-- **Error tracking:** `@sentry/nextjs` `^10.56.0` — three config files (`sentry.client.config.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts`) + `instrumentation.ts` (Next.js hook; exports `onRequestError = Sentry.captureRequestError`). `next.config.ts` is wrapped with `withSentryConfig`. DSN read from `NEXT_PUBLIC_SENTRY_DSN`; source-map uploads use `SENTRY_AUTH_TOKEN` (build-time only). The deprecated `disableLogger: true` option is replaced by `webpack: { treeshake: { removeDebugLogging: true } }` in `withSentryConfig`.
+Dev and production are separate Neon branches with separate data.
 
-## Commands
+| Environment                      | Neon endpoint            | MCP server       |
+| -------------------------------- | ------------------------ | ---------------- |
+| Local (`localhost:3000`, `.env`) | `ep-royal-resonance`     | `portfolio`      |
+| Production (`asakurayuta.dev`)   | `ep-wandering-butterfly` | `portfolio-prod` |
 
-All scripts are in @package.json. Key commands: `npm run dev`, `npm run build`, `npm run lint`, `npm run type-check`, `npm test`, `npm run prisma:generate`, `npm run prisma:migrate:dev`, `npm run db:reset-dev`.
+- Writes through `portfolio-prod` change the live site. Confirm which environment is meant before changing content.
+- The Neon MCP server can run SQL on production and delete branches. Confirm the target branch before any write.
+- Amplify deploys every push to `main`, including pending database migrations.
+- Production variables live in the Amplify Console and reach the app only if [amplify.yml](amplify.yml) writes them to `.env.production`. A new variable needs both.
+- Name AWS variables `APP_AWS_*`. Amplify reserves `AWS_*`.
 
-Tests use **Vitest** with **@testing-library/react**. See [.claude/rules/tests.md](.claude/rules/tests.md) for conventions.
+## Decisions to keep
 
-**Neon CLI** (`npm i -g neon@latest`, requires Node ≥ 20.19; invoked as `neon`). Reads `NEON_API_KEY` from the environment — `set -a; . ./.env; set +a` before use, or pass `--api-key`. Useful: `neon branches list --project-id $NEON_PROJECT_ID`, `neon projects list --org-id <org>` (omitting `--org-id` prompts interactively and hangs in non-TTY contexts). Note the free plan caps compute at **100 CU-hours/month per project**. The API's `project.compute_time_seconds` is scoped to the current consumption period and resets at the rollover — but that reset can lag badly (~27h at the Sep 2026 rollover, during which the counter still showed the previous month's total while the console read 0/100). Treat a high reading in the first day of a period as possible lag and cross-check the console. Monitored by [.github/workflows/neon-quota-check.yml](.github/workflows/neon-quota-check.yml).
+Each of these looks like something to tidy up, and each caused or prevents a real failure.
 
-## Development Workflow
+- **Neon adapter:** use `PrismaNeon` (WebSocket). `PrismaNeonHttp` caused repeated `fetch failed` errors on Lambda cold starts. Keep both Neon packages in `serverExternalPackages`.
+- **`three` stays on 0.182.** r183 deprecated `THREE.Clock`, which the installed `@react-three/fiber` still uses. Upgrade when fiber stops using it.
+- **`HeroBlob` keeps its `WebGLErrorBoundary`.** Without it, old mobile browsers crash the whole page. Its shader uniforms are a module-level constant because the React Compiler lint rules reject them in hooks.
+- **`turbopackFileSystemCacheForBuild` stays off.** Amplify ships all of `.next`, and the cache pushes it past the size limit.
+- **`revalidate` stays at 3600 on public pages.** Shorter values keep Neon awake and once exhausted the monthly quota. Details in [src/CLAUDE.md](src/CLAUDE.md).
+- **Public URLs are hardcoded to `https://asakurayuta.dev`.** `NEXT_PUBLIC_APP_URL` is localhost in dev, so don't use it for share links or OG tags.
+- **Auth tokens stay in HTTP-only cookies,** never `localStorage`.
+- **No Zustand, and only two locales.** Discuss before changing either.
 
-No plugin pack is enabled in this repo — `enabledPlugins` is empty. The methodology is the repo's own agents, skills, [.claude/rules/](.claude/rules/), hooks and commands; together they are the whole process layer. For any non-trivial change, follow the spine below.
+## Working here
 
-> **Codex note:** nothing needs installing separately. The repo's skills, agents and rules are plain files that load natively in both harnesses. See §Codex Operating Protocol.
+- Branch before editing source. A hook blocks edits on `main` and `develop`.
+- Check library APIs against current docs (`context7`) when unsure. Next.js 16, Prisma 7, Tailwind 4 and Zod 4 differ from older examples.
+- Before calling code done, run `npm run build` (includes lint) and `npm test -- --run`. A commit hook runs both again.
+- Check UI changes in the browser at `http://localhost:3000` with the Playwright MCP server, not Chrome. Look at the page and the console.
+- `npm run lint` also reformats the whole repo with Prettier.
 
-**Workflow spine** — follow it for any non-trivial change:
+## Git
 
-1. **Agree the design before writing code.** Refine the idea, explore alternatives, settle on an approach. **Verify any library/framework API the design depends on against the `context7` MCP server** (`resolve-library-id` → `query-docs`) before committing to it — do not assume post-cutoff APIs for Next.js 16, Prisma 7, Tailwind v4, etc.
-2. **Branch first.** Never edit source or config on `main`/`develop` — the `pre-edit-branch-guard` hook enforces it. The guard **exempts planning/doc artifacts** (`docs/plans/**` and `docs/**/*.md`), so design notes and plans can be saved before the branch exists; only source/config edits are gated.
-3. **Write the plan down.** Break the work into small, individually verifiable tasks. When a task uses a library API, **confirm signatures via `context7`** and cite the verified usage in the plan so a dispatched subagent inherits it. Plans save to `docs/plans/YYYY-MM-DD-<feature>.md` (guard-exempt).
-4. **Execute task by task.** Dispatch a fresh subagent per task where it helps, with two-stage review (spec compliance, then code quality); independent domains can run in parallel. Dispatch the domain-executor agents below where they fit.
-5. **Test-driven.** RED → GREEN → REFACTOR, using **Vitest + @testing-library/react** per [.claude/rules/tests.md](.claude/rules/tests.md) (real Neon test DB, never mocked Prisma).
-6. **Root-cause before fixing,** on any failure or unexpected behavior.
-7. **Evidence before claiming done** — reinforced by the `pre-commit-gate` hook (build + tests).
-8. **Review before finishing** — dispatch the `code-reviewer` agent as the executor.
-9. **Finish deliberately** — merge/PR decision. Commit per §Git Commit Style; **never commit or push without explicit user permission**.
+- Subject line only: `git commit -m "<type>: <short imperative>"` with feat, fix, docs, test, refactor or setup. No body, heredoc or attribution trailer.
+- Commit or push only when the user asks.
 
-**Precedence:** user instructions (AGENTS.md, CLAUDE.md, global prefs) > project rules and skills > default behavior. Where a project rule conflicts with a skill, the project rule wins.
+## References
 
-## UI Skills
-
-Three design-quality skills are installed and should be used during UI work:
-
-| Skill                     | Trigger                                                               | When to use                                                                                                                                                  |
-| ------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **shadcn**                | Auto-triggers on `components.json` detection, shadcn component work   | Adding/composing shadcn components, using the CLI (`npx shadcn@latest add/search/docs`), styling with semantic tokens, form layout with `FieldGroup`/`Field` |
-| **frontend-design**       | Auto-triggers when building web components, pages, or applications    | Overall visual design direction — typography, color palettes, layout composition, distinctive aesthetics. Complements `shadcn` (composition)                 |
-| **web-design-guidelines** | Invoke for UI review/audit, accessibility checks, pre-PR quality gate | Run `/web-design-guidelines <file-or-pattern>` before merging any UI PR. Checks a11y, focus states, dark mode, hydration safety, forms, animation, touch     |
-
-### Skill integration points
-
-- **Building a new component or page**: use `frontend-design` for visual direction + `shadcn` skill for composition patterns + semantic colors.
-- **Before merging UI changes**: run `web-design-guidelines` on changed `.tsx` files as a quality gate.
-
-## Diagram Skills
-
-One architecture diagram skill is installed for generating visual documentation:
-
-| Skill                        | Location                                   | Output format     | When to use                                                                        |
-| ---------------------------- | ------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------- |
-| **aws-architecture-diagram** | `.agents/skills/aws-architecture-diagram/` | `.drawio` + `.md` | AWS infrastructure diagrams (Amplify, S3, CloudFront, Cognito, Neon, SES topology) |
-
-Generated artifacts live in `docs/diagrams/`: `architecture.excalidraw`, `aws-architecture.drawio` + `.md` + `.png`, `agentic-workflow.drawio.svg` (the workflow spine) and `auth-flow.drawio.svg` (admin auth path) — both render on GitHub and reopen editable in draw.io — and `isr-neon-retry.archify.json` (archify source for the ISR/Neon retry path).
-
-`excalidraw-diagram` was removed on 2026-09-20; diagram work now routes through the user-scope
-`drawio` plugin. The two `.excalidraw` files above still open at excalidraw.com but are no longer
-regenerated in this repo.
-
-## UI Verification
-
-After UI changes, agents must verify visually using **Playwright MCP** (`mcp__playwright__*`) against the dev server at `http://localhost:3000`.
-
-| Step | Tool                       | Purpose                         |
-| ---- | -------------------------- | ------------------------------- |
-| 1    | `browser_navigate`         | Load the changed page           |
-| 2    | `browser_snapshot`         | Check DOM structure and content |
-| 3    | `browser_take_screenshot`  | Visual verification             |
-| 4    | `browser_console_messages` | Check for runtime errors        |
-
-**Do not use Chrome MCP** for agent verification — Playwright MCP is headless, reliable, and requires no external browser window. Chrome MCP is available for manual user-driven sessions only.
-
-## Plugins
-
-Four plugins extend the Claude Code and Codex backup tooling:
-
-| Plugin                                                       | Purpose                                                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| **skill-creator** (Codex source: `Codex-plugins-official`)   | Create, eval, improve, and benchmark skills. Use to iterate on existing project skills with data. |
-| **context-mode** (mksglu, v1.0.162)                          | Sandboxes tool output for ~98% context window savings. SQLite session tracking + lifecycle hooks. |
-| **frontend-design** (Codex source: `Codex-plugins-official`) | Production-grade UI design with distinctive aesthetics. Listed above under UI Skills.             |
-
-The workflow spine (see §Development Workflow) governs how work is approached; the project's domain-executor agents, skills, and `.claude/rules/` supply the context a dispatched subagent consumes.
-
-## Critical Rules (universal — domain-specific rules live in [.claude/rules/](.claude/rules/))
-
-1. **Auth import is `@/app/api/auth`** — `requireAuthOrApiKey(request)` for CMS/API-key routes, `requireAuth` for browser-admin-only routes, `optionalAuth` when behavior differs by login state.
-2. **Use the singleton Prisma client** from `@/lib/prisma-client`. Never instantiate `PrismaClient` directly.
-3. **Types come from [src/lib/data/types.ts](src/lib/data/types.ts).** Do NOT add new files under `src/types/` — that directory is being phased out.
-4. **Cookies are HTTP-only, Secure, SameSite=Lax.** Tokens never touch `localStorage`.
-
-Domain rules (Zod validation, `withErrorHandler`, ISR/client split, image pipeline, forms, data layer) are enforced by the pattern-matched rule files in [.claude/rules/](.claude/rules/). Claude Code loads them automatically when you touch matching files; under any other agent, read the matching rule file before editing those areas (see §Codex Operating Protocol).
-
-## Common Mistakes (this project specifically)
-
-- ❌ Hardcoding colors in public components — use theme tokens (`bg-background`, `text-foreground`, `border-border`). Dark mode is wired via `next-themes`. For the brand orange accent (active indicators, underlines), use `var(--accent-signature)` — never hardcode the color value.
-- ❌ Using `import "dotenv/config"` in app code — Next.js loads `.env` automatically. Only `prisma.config.ts` needs it.
-- ❌ Using `AWS_*` env var names — Amplify reserves that namespace. Use `APP_AWS_*`.
-- ❌ Forgetting to `await` `rateLimit()` — it's async (Upstash-backed). Missing `await` → spurious 429s.
-- ❌ Using `NEXT_PUBLIC_APP_URL` for public-facing URLs — resolves to localhost in dev. Hardcode `https://asakurayuta.dev/...` for share links, OG tags, etc.
-- ❌ Setting `tracesSampleRate: 1` in production Sentry config — use `0.1` (10 %) in production, `1` only in dev. The three Sentry config files already handle this via `process.env.NODE_ENV === "production"` guard.
-- ❌ Using `disableLogger: true` in `withSentryConfig` options — this option is deprecated. Use `webpack: { treeshake: { removeDebugLogging: true } }` instead.
-- ❌ Passing r3f shader uniforms via `useMemo`, `useRef`, or `useState` — React Compiler ESLint rules flag all three patterns on hook return values used as WebGL uniforms. Declare the uniforms object as a **module-level constant** outside the component (e.g. `const blobUniforms = { ... }` at the top of the file). This is safe because uniform values are mutated in-place by the GLSL pipeline, not replaced.
-- ❌ Typing icon props as `icon: React.ElementType` in React 19 — `ElementType` was narrowed in React 19 types such that passing `className` resolves to `never`. Use `icon: React.ComponentType<{ className?: string }>` instead (see `AdminSidebar.tsx`).
-- ❌ Removing `@neondatabase/serverless` or `@prisma/adapter-neon` from `serverExternalPackages` in `next.config.ts` — bundling these into the Lambda causes fetch polyfill conflicts and intermittent "fetch failed" errors.
-- ❌ Switching from `PrismaNeon` (WebSocket) to `PrismaNeonHttp` (HTTP) adapter — the HTTP adapter caused persistent `NeonDbError: fetch failed` and `AbortError` on Lambda cold starts. The WebSocket adapter (`PrismaNeon`) is proven stable in production.
-- ❌ Adding new static UI text directly in components — put it in the `UI_STRINGS` object in `src/lib/i18n.ts` under both `en` and `ja` keys, then access via `ui(locale, "key")`. Hard-coded English strings bypass translation entirely.
-- ❌ Calling `t()` / `tArray()` / `tJson()` on a field that has no `*Ja` column — add the column to the Prisma schema first (follow the `*Ja` nullable column convention) and select it in `public-queries.ts` before wiring the translation helper.
-- ❌ Assuming `portfolio` (dev) MCP tools affect production — the `portfolio` server hits `localhost:3000` (dev Neon branch). For production changes, use the `portfolio-prod` MCP tools instead (`mcp__portfolio-prod__*`), which target `https://asakurayuta.dev`. Always confirm which environment the user intends.
-
-## Available Agents
-
-Three domain-executor agents in [.claude/agents/](.claude/agents/), mirrored for Codex custom agents in [.codex/agents/](.codex/agents/). They are dispatched within the workflow spine (see §Development Workflow):
-
-## Hooks
-
-Claude Code remains the primary workflow: its hooks are configured in [.claude/settings.json](.claude/settings.json) with scripts in [.claude/hooks/](.claude/hooks/). Codex backup hooks are mirrored in [.codex/hooks.json](.codex/hooks.json) with scripts in [.codex/hooks/](.codex/hooks/). Key gates: branch guard blocks edits on `main`/`develop`, full build + tests gate commits, and Prettier auto-formats after edits.
-
-## Git Commit Style
-
-- **Subject line only.** Use `git commit -m "<subject>"` — no body, no extended description. The diff already shows what changed; the subject says why at a glance.
-- **No heredoc messages.** Don't write `git commit -m "$(cat <<'EOF' ... EOF)"`. Single-line `-m` only.
-- **No `Co-Authored-By` trailer.** Don't append `Co-Authored-By: Claude ...`, `Co-Authored-By: Codex ...`, or any other agent attribution. The git author already records who ran the commit.
-- Subject format: `<type>: <short imperative>` matching existing log style (`docs:`, `test:`, `setup:`, `fix:`, `feat:`).
-
-## Environment Setup
-
-Local dev needs a `.env` (not `.env.example` — it has drift; see [.claude/docs/infrastructure.md](.claude/docs/infrastructure.md) §Environment Variables). Production env lives in Amplify Console and is materialized into `.env.production` at build time by [amplify.yml](amplify.yml).
-
-Dashboard external services require four additional env vars (optional — the route degrades gracefully when absent):
-
-- `SENTRY_ORG_SLUG`, `SENTRY_PROJECT_SLUG` — Sentry issues panel on the admin dashboard
-- `AMPLIFY_APP_ID` — Amplify build-status card on the admin dashboard
-- `GA_PROPERTY_ID` — Google Analytics link card on the admin dashboard
-
-## Compaction
-
-When compacting, always preserve:
-
-- The full list of files modified in the current task
-- The current git branch name and any in-progress PR
-- Which workflow-spine step / dispatched subagent task we are on
-- Any user decisions or preferences stated in this session
-- Error messages from failed builds/tests that haven't been resolved yet
-
-## Codex Operating Protocol
-
-For Codex or another non-Claude agent, use [.agents/skills/codex-operating-protocol/SKILL.md](.agents/skills/codex-operating-protocol/SKILL.md).
+- [.claude/docs/infrastructure.md](.claude/docs/infrastructure.md): AWS, Neon and environment variable details
+- [.claude/docs/feature-roadmap.md](.claude/docs/feature-roadmap.md): planned work
+- [docs/](docs/): architecture, setup, features and API reference
