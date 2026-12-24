@@ -1,3 +1,4 @@
+import { requireAuth } from "@/app/api/auth";
 import { withErrorHandler } from "@/lib/errors";
 import { prisma } from "@/lib/prisma-client";
 import { NextRequest } from "next/server";
@@ -13,7 +14,9 @@ import { NextRequest } from "next/server";
  * frequent shallow ping was enough to keep it awake indefinitely.
  *
  * - `GET /api/health`        → `{ status: "ok", database: "skipped" }`, 200
- * - `GET /api/health?deep=1` → runs `SELECT 1`; 200 when connected, 503 when not
+ * - `GET /api/health?deep=1` → runs `SELECT 1`; 200 when connected, 503 when not.
+ *   Needs the admin session, otherwise anyone could keep the billed database awake.
+ *   API keys are not accepted because checking one is itself a database query.
  */
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const deep = request.nextUrl.searchParams.get("deep") === "1";
@@ -27,6 +30,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       },
     });
   }
+
+  await requireAuth();
 
   let database: "connected" | "disconnected" = "disconnected";
 

@@ -2,6 +2,7 @@ import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { Prisma, prisma } from "@/lib/prisma-client";
 import { calculateReadingTime } from "@/lib/reading-time";
+import { revalidateDetailPages } from "@/lib/revalidate";
 import { blogPostCreateSchema } from "@/lib/validations/blog";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -126,6 +127,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   });
 
   revalidatePath("/blog");
+  revalidateDetailPages("/blog", [post.slug]);
   if (post.status === "PUBLISHED") {
     revalidatePath("/");
   }

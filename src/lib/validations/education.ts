@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { httpUrl } from "./shared";
+
 const educationFields = {
   institution: z.string().min(1).max(200),
   degree: z.string().min(1).max(200),
@@ -10,9 +12,9 @@ const educationFields = {
   ),
   endDate: z.preprocess((val) => (val === "" ? null : val), z.coerce.date().optional().nullable()),
   achievements: z.string().max(5000).optional().or(z.literal("")),
-  logoUrl: z.url().or(z.literal("")).optional(),
-  institutionUrl: z.url().or(z.literal("")).optional(),
-  documentUrl: z.url().or(z.literal("")).optional(),
+  logoUrl: httpUrl().or(z.literal("")).optional(),
+  institutionUrl: httpUrl().or(z.literal("")).optional(),
+  documentUrl: httpUrl().or(z.literal("")).optional(),
   displayOrder: z.number().int(),
   visible: z.boolean(),
 };

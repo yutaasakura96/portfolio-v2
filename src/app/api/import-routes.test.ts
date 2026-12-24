@@ -92,12 +92,12 @@ const variants = hideable.flatMap(([entity, route]) => [
   [
     `${entity} import`,
     entity,
-    (mode: string) => post(route, { mode, items: [items[entity]] }),
+    (mode: string, rows = [items[entity]]) => post(route, { mode, items: rows }),
   ] as const,
   [
     `unified ${entity} import`,
     entity,
-    (mode: string) => post(importUnified, { mode, [entity]: [items[entity]] }),
+    (mode: string, rows = [items[entity]]) => post(importUnified, { mode, [entity]: rows }),
   ] as const,
 ]);
 
@@ -107,7 +107,7 @@ beforeEach(() => {
   model.findFirst.mockResolvedValue(null);
 });
 
-describe.each(variants)("%s", (_name, _entity, run) => {
+describe.each(variants)("%s", (_name, entity, run) => {
   it("should leave visibility and order alone when the file does not mention them", async () => {
     model.findMany.mockResolvedValue([{ id: "hidden-row", visible: false }]);
     model.findFirst.mockResolvedValue({ id: "hidden-row", visible: false });
@@ -131,6 +131,14 @@ describe.each(variants)("%s", (_name, _entity, run) => {
     model.findFirst.mockResolvedValue({ id: "a" });
     expect((await run("create")).status).toBe(200);
     expect(model.create).not.toHaveBeenCalled();
+  });
+
+  it("should store nothing when two rows in the file share a key", async () => {
+    const hidden = { ...items[entity], visible: false };
+    const visible = { ...items[entity], visible: true };
+    expect((await run("upsert", [hidden, visible])).status).toBe(409);
+    expect(model.create).not.toHaveBeenCalled();
+    expect(model.update).not.toHaveBeenCalled();
   });
 
   it("should create a row that does not exist yet", async () => {
@@ -222,6 +230,11 @@ describe("page refresh after import", () => {
         expect((await request()).status).toBe(200);
         expect(revalidatePathMock).toHaveBeenCalledWith(path);
         expect(revalidatePathMock).toHaveBeenCalledWith(`${path}/opengraph-image`);
+        expect(revalidatePathMock).toHaveBeenCalledWith("/sitemap.xml");
+        // Neighbouring project pages show this project's title.
+        if (entity === "projects") {
+          expect(revalidatePathMock).toHaveBeenCalledWith("/(public)/projects/[slug]", "page");
+        }
       }
     }
   );

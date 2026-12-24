@@ -1,7 +1,7 @@
 import { requireAuth } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
-import { pickImportMatch } from "@/lib/import-export/import-match";
+import { assertUniqueImportKeys, pickImportMatch } from "@/lib/import-export/import-match";
 import { IMPORT_ORDER, unifiedImportBodySchema } from "@/lib/import-export/unified-import";
 import { lookupUniqueKey } from "@/lib/import-export/validation-helpers";
 import { prisma } from "@/lib/prisma-client";
@@ -114,6 +114,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   const { mode, ...entities } = parsed.data;
+  for (const entityKey of IMPORT_ORDER) {
+    const rows = (entities as Record<string, unknown>)[entityKey];
+    if (Array.isArray(rows)) assertUniqueImportKeys(entityConfigs[entityKey], rows, mode);
+  }
   const results: Record<string, ImportResult> = {};
   const allRevalidatePaths = new Set<string>();
   const detailSlugs = new Map<string, string[]>();

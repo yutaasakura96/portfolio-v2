@@ -260,7 +260,7 @@ The translation API uses Claude Haiku (`claude-haiku-4-5-20251001`) with `cache_
 | ------ | ------------- | ------ | ------------ |
 | `GET`  | `/api/health` | public | no           |
 
-Returns `{ "status": "ok" }` and HTTP 200. Used by the admin dashboard's site-health card and uptime monitors.
+Returns `{ "status": "ok" }` and HTTP 200. `?deep=1` also checks the database and needs the admin session. Used by the admin dashboard's site-health card and uptime monitors.
 
 ---
 

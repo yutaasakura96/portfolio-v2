@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { httpUrl } from "./shared";
+
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const blogPostFields = {
@@ -7,7 +9,7 @@ const blogPostFields = {
   slug: z.string().regex(slugRegex, "Invalid slug format").max(200),
   content: z.string().min(1, "Content is required"),
   excerpt: z.string().min(1, "Excerpt is required").max(500),
-  featuredImage: z.url().or(z.literal("")).optional(),
+  featuredImage: httpUrl().or(z.literal("")).optional(),
   tags: z.array(z.string().max(50)),
   status: z.enum(["DRAFT", "PUBLISHED"]),
   publishedAt: z.coerce.date().optional().nullable(),

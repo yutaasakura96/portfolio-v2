@@ -181,3 +181,42 @@ describe("cache-handler with a failed invalidation write", () => {
     expect(redis.hash.get(TAG)).toBe(newer);
   });
 });
+
+describe("cache-handler with a brief Redis failure", () => {
+  it("should save the invalidation before the process ends", async () => {
+    const writer = newProcess();
+    await writer.get("/projects/secret", {});
+    later();
+    await writer.set("/projects/secret", page("removed content"), {});
+    later();
+
+    redis.down = true;
+    const saving = writer.revalidateTag(TAG);
+    setTimeout(() => (redis.down = false), 100);
+    await saving;
+
+    // No later request reaches `writer`: a new process must already know.
+    expect(redis.hash.has(TAG)).toBe(true);
+    expect(await newProcess().get("/projects/secret", {})).toBeNull();
+  });
+});
+
+describe("cache-handler with a render that overlaps an invalidation", () => {
+  it("should not serve the late copy, and cache again afterwards", async () => {
+    const handler = newProcess();
+    await handler.get("/projects/secret", {});
+    later();
+    await handler.revalidateTag(TAG);
+    vi.setSystemTime(Date.now() + 500);
+    await handler.set("/projects/secret", page("removed content"), {});
+    vi.setSystemTime(Date.now() + 3_000);
+
+    expect(await handler.get("/projects/secret", {})).toBeNull();
+    expect(await newProcess().get("/projects/secret", {})).toBeNull();
+
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await newProcess().get("/projects/secret", {})).toBeNull();
+    await handler.set("/projects/secret", page("fresh"), {});
+    expect((await newProcess().get("/projects/secret", {}))?.value.html).toBe("fresh");
+  });
+});

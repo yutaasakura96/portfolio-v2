@@ -71,6 +71,14 @@ const CIRCUIT_OPEN_MS = 10000;
 const TAG_POLL_MS = 2000; // throttle manifest refetches under load
 const MAX_ENTRY_BYTES = 4 * 1024 * 1024; // skip oversized writes (Upstash req cap is 10MB)
 const LRU_MAX = 64;
+/**
+ * A page is stamped when it is stored, not when its data was read. A render that
+ * overlaps an edit would therefore look newer than the invalidation and keep the
+ * old text. Copies stored within this time after an invalidation are not trusted.
+ */
+const RENDER_GRACE_MS = 30000;
+/** Waits before repeating a failed invalidation write within the same request. */
+const SAVE_RETRY_MS = [250, 1000];
 
 const DEBUG = process.env.ISR_CACHE_DEBUG === "1";
 
@@ -133,10 +141,11 @@ let circuitOpenUntil = 0;
  * Run a Redis pipeline. Returns `null` on any failure — callers must treat that
  * as "unknown", never as "empty".
  * @param {unknown[][]} commands
+ * @param {{ ignoreCircuit?: boolean }} [options]
  * @returns {Promise<any[] | null>}
  */
-async function redis(commands) {
-  if (DISABLED || Date.now() < circuitOpenUntil) return null;
+async function redis(commands, { ignoreCircuit = false } = {}) {
+  if (DISABLED || (!ignoreCircuit && Date.now() < circuitOpenUntil)) return null;
   const started = Date.now();
   try {
     const res = await fetch(`${process.env.UPSTASH_REDIS_REST_URL}/pipeline`, {
@@ -305,10 +314,11 @@ module.exports = class RedisIsrCacheHandler {
    * Write invalidations to the shared manifest. Unconfirmed ones stay in
    * `unsavedTags` and are retried by `loadTags`.
    * @param {[string, {expired: number}][]} entries
+   * @param {{ ignoreCircuit?: boolean }} [options]
    */
-  async saveTags(entries) {
+  async saveTags(entries, options) {
     const args = entries.flatMap(([tag, entry]) => [tag, String(entry.expired)]);
-    if (!(await redis([["HSET", TAGS_KEY, ...args]]))) return false;
+    if (!(await redis([["HSET", TAGS_KEY, ...args]], options))) return false;
     for (const [tag, entry] of entries) {
       if (unsavedTags.get(tag) === entry) unsavedTags.delete(tag);
     }
@@ -317,7 +327,8 @@ module.exports = class RedisIsrCacheHandler {
 
   /**
    * Mirrors Next's `areTagsExpired`: a tag expires an entry when it was
-   * invalidated at or before now, but after the entry was written.
+   * invalidated at or before now, but after the entry was written. Unlike Next,
+   * it also expires copies written shortly after the invalidation.
    * @param {string[]} tags
    * @param {number} lastModified
    */
@@ -325,7 +336,8 @@ module.exports = class RedisIsrCacheHandler {
     const now = Date.now();
     for (const tag of [EPOCH_FIELD, ...tags]) {
       const entry = tagManifest.get(tag);
-      if (entry && entry.expired <= now && entry.expired > lastModified) return true;
+      const grace = tag === EPOCH_FIELD ? 0 : RENDER_GRACE_MS;
+      if (entry && entry.expired <= now && entry.expired > lastModified - grace) return true;
     }
     return false;
   }
@@ -430,9 +442,10 @@ module.exports = class RedisIsrCacheHandler {
 
   /**
    * Record a tag invalidation. Applied locally FIRST so this instance is
-   * correct even if the Redis write fails. A failed write is retried on later
-   * requests; if the process ends first, it self-heals within the page's
-   * `revalidate` window, which is why that stays a finite number.
+   * correct even if the Redis write fails. A failed write is repeated right away
+   * and then on later requests. If the process ends before Redis recovers, the
+   * invalidation is lost: another process can serve the old copy once as stale
+   * after the page's `revalidate` window, so the owner has to save again.
    * @param {string | string[]} tags
    */
   async revalidateTag(tags) {
@@ -449,7 +462,15 @@ module.exports = class RedisIsrCacheHandler {
 
     // The manifest is deliberately NOT build-scoped: an invalidation issued
     // during a deploy must still apply to the build that follows it.
-    if (!(await this.saveTags(entries)) && !DISABLED) {
+    let saved = await this.saveTags(entries);
+    if (DISABLED) return;
+    for (const wait of SAVE_RETRY_MS) {
+      if (saved) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      // The failed write opened the circuit; this must still be attempted.
+      saved = await this.saveTags(entries, { ignoreCircuit: true });
+    }
+    if (!saved) {
       console.error(`[isr-cache] REVALIDATION NOT SAVED, will retry, tags: ${list.join(", ")}`);
     }
   }

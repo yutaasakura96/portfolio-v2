@@ -35,6 +35,16 @@ describe("sanitizeCsvValue (via flattenForCsv)", () => {
     expect(result[0].formula).toBe("'=SUM(A1)");
   });
 
+  it.each(["\t=1+1", "\r=1+1", "\n=1+1", " =1+1", "＝1+1", "＋1", "－1", "＠SUM(1)"])(
+    "should prefix %j and restore it on import",
+    (value) => {
+      const config = makeConfig();
+      const [row] = flattenForCsv([{ message: value }], config);
+      expect(row.message).toBe(`'${value}`);
+      expect(unflattenFromCsv([row], config)[0].message).toBe(value);
+    }
+  );
+
   it("should prefix values starting with '+' with a single quote", () => {
     const config = makeConfig();
     const rows = [{ val: "+positive" }];

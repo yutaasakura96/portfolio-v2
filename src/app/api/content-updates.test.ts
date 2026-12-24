@@ -43,7 +43,7 @@ import { PUT as putPost } from "./blog/[id]/route";
 import { PUT as putEducation } from "./education/[id]/route";
 import { PUT as putExperience } from "./experience/[id]/route";
 import { PUT as putHero } from "./hero/route";
-import { PUT as putProject } from "./projects/[id]/route";
+import { DELETE as deleteProject, PUT as putProject } from "./projects/[id]/route";
 import { PUT as putSettings } from "./settings/route";
 import { DELETE as deleteSkill } from "./skills/[id]/route";
 
@@ -151,6 +151,19 @@ describe("page refresh on edit", () => {
       expect(revalidatePathMock).toHaveBeenCalledWith(path);
       expect(revalidatePathMock).toHaveBeenCalledWith(`${path}/opengraph-image`);
     }
+  });
+
+  it.each([
+    ["edited", () => putProject(put({ title: "New" }), context)],
+    [
+      "deleted",
+      () => deleteProject(new NextRequest("http://localhost/api", { method: "DELETE" }), context),
+    ],
+  ])("should refresh neighbouring pages and the sitemap when a project is %s", async (_n, act) => {
+    model.findUnique.mockResolvedValue({ id: "1", slug: "p", title: "Old" });
+    expect((await act()).status).toBeLessThan(300);
+    expect(revalidatePathMock).toHaveBeenCalledWith("/(public)/projects/[slug]", "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/sitemap.xml");
   });
 
   it("should refresh every page when the settings change", async () => {

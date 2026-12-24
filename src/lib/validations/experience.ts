@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { httpUrl } from "./shared";
+
 const experienceFields = {
   company: z.string().min(1).max(200),
   role: z.string().min(1).max(200),
@@ -9,8 +11,8 @@ const experienceFields = {
   description: z.string().min(1),
   highlights: z.array(z.string().max(500)),
   techTags: z.array(z.string().max(100)).transform((tags) => [...new Set(tags)]),
-  logoUrl: z.url().or(z.literal("")).optional(),
-  companyUrl: z.url().or(z.literal("")).optional(),
+  logoUrl: httpUrl().or(z.literal("")).optional(),
+  companyUrl: httpUrl().or(z.literal("")).optional(),
   displayOrder: z.number().int(),
   visible: z.boolean(),
 };

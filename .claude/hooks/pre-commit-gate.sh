@@ -2,6 +2,9 @@
 # PreToolUse hook: run full quality suite before any git commit command.
 # Reads tool input from stdin JSON, checks if it's a git commit, gates on build + tests.
 
+# Without this, `| tail` hides the failure and the commit is not blocked.
+set -o pipefail
+
 input=$(cat)
 command=$(echo "$input" | jq -r '.tool_input.command // empty')
 
