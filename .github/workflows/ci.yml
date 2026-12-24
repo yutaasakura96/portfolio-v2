@@ -11,22 +11,20 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Lint, type-check, build, test
     runs-on: ubuntu-latest
 
-    env:
-      DATABASE_URL: ${{ github.ref == 'refs/heads/main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -55,6 +53,10 @@ jobs:
 
       - name: Build
         run: npx next build
+        # Only this step reads the database, and only the dev branch: CI runs
+        # dependency code that nobody has reviewed yet. Redis is off during a build.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
 
       - name: Check build output size
         run: |

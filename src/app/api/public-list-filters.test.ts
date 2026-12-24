@@ -14,6 +14,7 @@ vi.mock("@/lib/prisma-client", () => ({
   Prisma: {},
   prisma: {
     blogPost: model,
+    project: model,
     experience: model,
     education: model,
     certification: model,
@@ -31,6 +32,7 @@ import { GET as getPosts } from "./blog/route";
 import { GET as getCertifications } from "./certifications/route";
 import { GET as getEducation } from "./education/route";
 import { GET as getExperience } from "./experience/route";
+import { GET as getProjects } from "./projects/route";
 import { GET as getSkills } from "./skills/route";
 
 type Handler = (request: NextRequest) => Promise<Response>;
@@ -104,5 +106,27 @@ describe("GET /api/blog status filter", () => {
   it("should return 400 for an unknown status from an authenticated caller", async () => {
     expect((await call(getPosts, "?status=unknown", true)).status).toBe(400);
     expect(model.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/projects", () => {
+  it.each(["DRAFT", "all", "draft"])(
+    "should reject an anonymous status=%s request without querying",
+    async (status) => {
+      expect((await call(getProjects, `?status=${status}`)).status).toBe(401);
+      expect(model.findMany).not.toHaveBeenCalled();
+    }
+  );
+
+  it("should answer 400 for an unknown status", async () => {
+    expect((await call(getProjects, "?status=draft", true)).status).toBe(400);
+  });
+
+  it("should cap the page size", async () => {
+    expect((await call(getProjects, "?limit=100000")).status).toBe(200);
+    expect(model.findMany.mock.calls[0][0]).toMatchObject({
+      where: { status: "PUBLISHED" },
+      take: 100,
+    });
   });
 });

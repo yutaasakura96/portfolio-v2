@@ -7,28 +7,28 @@ project_doc_max_bytes = 131072
 
 [mcp_servers.aws-api]
 command = "uvx"
-args = ["awslabs.aws-api-mcp-server@latest"]
+args = ["awslabs.aws-api-mcp-server@1.6.2"]
 
 [mcp_servers.aws-docs]
 command = "uvx"
-args = ["awslabs.aws-documentation-mcp-server@latest"]
+args = ["awslabs.aws-documentation-mcp-server@1.2.8"]
 
 [mcp_servers.aws-iac]
 command = "uvx"
-args = ["awslabs.aws-iac-mcp-server@latest"]
+args = ["awslabs.aws-iac-mcp-server@1.0.27"]
 
 [mcp_servers.context7]
 command = "npx"
-args = ["-y", "@upstash/context7-mcp"]
+args = ["-y", "@upstash/context7-mcp@4.9.19"]
 
 [mcp_servers.github]
 command = "npx"
-args = ["@modelcontextprotocol/server-github"]
+args = ["@modelcontextprotocol/server-github@2025.4.8"]
 env_vars = ["GITHUB_PERSONAL_ACCESS_TOKEN"]
 
 [mcp_servers.playwright]
 command = "npx"
-args = ["@playwright/mcp@latest", "--headless"]
+args = ["@playwright/mcp@0.0.88", "--headless"]
 
 [mcp_servers.portfolio]
 command = "npx"

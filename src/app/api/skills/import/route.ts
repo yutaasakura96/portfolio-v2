@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { entityConfigs } from "@/lib/import-export";
-import { pickImportMatch } from "@/lib/import-export/import-match";
+import { assertUniqueImportKeys, pickImportMatch } from "@/lib/import-export/import-match";
 import { lookupUniqueKey } from "@/lib/import-export/validation-helpers";
 import { prisma } from "@/lib/prisma-client";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
@@ -42,6 +42,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   const { items, mode } = parsed.data;
+  assertUniqueImportKeys(config, items as Record<string, unknown>[], mode);
   let created = 0;
   let updated = 0;
   let skipped = 0;

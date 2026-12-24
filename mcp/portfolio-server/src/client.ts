@@ -17,6 +17,16 @@ const authHeaders = {
   Authorization: `Bearer ${API_KEY}`,
 };
 
+/**
+ * Tool ids are placed in the path. An id such as `../projects/x` would send the
+ * request to a different collection than the tool name says, so refuse it.
+ */
+function apiUrl(path: string): URL {
+  const url = new URL(path, BASE_URL);
+  if (url.pathname !== path || url.search || url.hash) throw new Error("Invalid id");
+  return url;
+}
+
 async function handleResponse<T>(res: Response, path: string): Promise<T> {
   if (!res.ok) {
     let message = res.statusText;
@@ -36,7 +46,7 @@ export async function apiGet<T>(
   path: string,
   params?: Record<string, string | number | boolean | undefined>
 ): Promise<T> {
-  const url = new URL(path, BASE_URL);
+  const url = apiUrl(path);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined) url.searchParams.set(k, String(v));
@@ -47,7 +57,7 @@ export async function apiGet<T>(
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(new URL(path, BASE_URL).toString(), {
+  const res = await fetch(apiUrl(path).toString(), {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify(body),
@@ -56,7 +66,7 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 export async function apiPut<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(new URL(path, BASE_URL).toString(), {
+  const res = await fetch(apiUrl(path).toString(), {
     method: "PUT",
     headers: authHeaders,
     body: JSON.stringify(body),
@@ -65,7 +75,7 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
 }
 
 export async function apiDelete(path: string): Promise<void> {
-  const res = await fetch(new URL(path, BASE_URL).toString(), {
+  const res = await fetch(apiUrl(path).toString(), {
     method: "DELETE",
     headers: authHeaders,
   });

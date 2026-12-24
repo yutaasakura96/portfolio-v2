@@ -3,14 +3,20 @@ import Papa from "papaparse";
 import type { EntityConfig } from "./types";
 
 const ARRAY_DELIMITER = "; ";
-const FORMULA_PREFIXES = ["=", "+", "-", "@"];
+// Spreadsheets also accept full-width signs and skip leading spaces and control characters.
+const FORMULA_START = /^[\s\u0000-\u001f]*[=+\-@＝＋－＠]|^[\t\r\n]/;
 
 /** Prefix cells that start with formula characters to prevent CSV injection in Excel/Sheets */
 function sanitizeCsvValue(value: string): string {
-  if (value.length > 0 && FORMULA_PREFIXES.includes(value[0])) {
+  if (FORMULA_START.test(value)) {
     return `'${value}`;
   }
   return value;
+}
+
+/** Removes the quote that `sanitizeCsvValue` added, so an export restores unchanged. */
+function unsanitizeCsvValue(value: string): string {
+  return value.startsWith("'") && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
 }
 
 export function flattenForCsv(
@@ -48,7 +54,8 @@ export function unflattenFromCsv(
 ): Record<string, unknown>[] {
   return rows.map((row) => {
     const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(row)) {
+    for (const [key, cell] of Object.entries(row)) {
+      const value = unsanitizeCsvValue(cell);
       if (config.arrayFields.includes(key)) {
         result[key] = value.trim() === "" ? [] : value.split(ARRAY_DELIMITER).map((s) => s.trim());
       } else if (config.jsonFields.includes(key)) {

@@ -1,5 +1,6 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { withErrorHandler } from "@/lib/errors";
+import { prisma } from "@/lib/prisma-client";
 import type { JobSummary } from "@aws-sdk/client-amplify";
 import { NextRequest } from "next/server";
 
@@ -72,7 +73,7 @@ async function fetchSentryStats(): Promise<SentryStats | null> {
 
     if (!res.ok) {
       console.error(`Sentry API error: ${res.status}`);
-      return { configured: true, unresolved: 0, issues: [] };
+      return null; // Not zero issues: the card must not say "All clear".
     }
 
     const issues: SentryIssue[] = await res.json();
@@ -140,30 +141,36 @@ async function fetchAmplifyStats(): Promise<AmplifyStats | null> {
   }
 }
 
+async function checkDatabase(): Promise<"connected" | "disconnected"> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return "connected";
+  } catch {
+    return "disconnected";
+  }
+}
+
 async function fetchSiteHealth(): Promise<SiteHealthStats | null> {
+  // Checked here because the public health route does not open the database to
+  // anonymous callers.
+  const databaseCheck = checkDatabase();
   try {
     const start = Date.now();
-    // `deep=1` opts into the DB probe. The public URL (rather than a local call)
-    // is intentional: this card reports whether the *deployed site* is reachable
-    // end-to-end, which a same-process call would not prove. This runs only on
-    // an admin dashboard load, not on a timer.
-    const res = await fetch("https://asakurayuta.dev/api/health?deep=1", {
+    // The public URL (rather than a local call) is intentional: this card reports
+    // whether the *deployed site* is reachable end-to-end.
+    const res = await fetch("https://asakurayuta.dev/api/health", {
       signal: AbortSignal.timeout(10000),
     });
     const responseTime = Date.now() - start;
+    const database = await databaseCheck;
 
     if (!res.ok) {
-      return { status: "degraded", responseTime, database: "unknown" };
+      return { status: "degraded", responseTime, database };
     }
 
-    const body = await res.json();
-    return {
-      status: body.data?.status ?? "ok",
-      responseTime,
-      database: body.data?.database ?? "unknown",
-    };
+    return { status: database === "connected" ? "ok" : "degraded", responseTime, database };
   } catch {
-    return { status: "unreachable", responseTime: -1, database: "unknown" };
+    return { status: "unreachable", responseTime: -1, database: await databaseCheck };
   }
 }
 

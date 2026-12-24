@@ -1,6 +1,7 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
-import { Prisma, ProjectStatus, prisma } from "@/lib/prisma-client";
+import { Prisma, prisma } from "@/lib/prisma-client";
+import { revalidateDetailPages } from "@/lib/revalidate";
 import { projectCreateSchema } from "@/lib/validations/project";
 import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
@@ -11,16 +12,19 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const featured = searchParams.get("featured");
   const search = searchParams.get("search");
   const page = parseInt(searchParams.get("page") ?? "1");
-  const limit = parseInt(searchParams.get("limit") ?? "20");
+  const limit = Math.min(parseInt(searchParams.get("limit") ?? "20"), 100);
 
-  if (status === "all" || status === "DRAFT") {
+  // Anything other than published projects is admin-only
+  if (status !== "PUBLISHED") {
     await requireAuthOrApiKey(request);
   }
 
   const where: Prisma.ProjectWhereInput = {};
 
-  if (status !== "all") {
-    where.status = status as ProjectStatus;
+  if (status === "PUBLISHED" || status === "DRAFT") {
+    where.status = status;
+  } else if (status !== "all") {
+    throw new ApiError("Invalid status", 400, ErrorCodes.VALIDATION_ERROR);
   }
 
   if (featured === "true") {
@@ -87,6 +91,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   });
 
   revalidatePath("/projects");
+  revalidateDetailPages("/projects", [project.slug]);
   if (project.featured) {
     revalidatePath("/");
   }

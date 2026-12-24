@@ -52,6 +52,7 @@ const nextConfig: NextConfig = {
     // anyway, so there is little to no wall-clock cost.
     turbopackFileSystemCacheForBuild: false,
   },
+  poweredByHeader: false,
   async headers() {
     const securityHeaders = [
       { key: "X-Content-Type-Options", value: "nosniff" },
@@ -87,7 +88,9 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, s-maxage=10, stale-while-revalidate=31536000",
+            // The CDN is not cleared when content is withdrawn, so this bounds how
+            // long an old copy can be shown.
+            value: "public, s-maxage=10, stale-while-revalidate=300",
           },
         ],
       },
@@ -113,14 +116,6 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "via.placeholder.com",
-      },
-      {
-        protocol: "https",
-        hostname: "placehold.co",
-      },
       {
         // Pinned to this distribution on purpose. `*.cloudfront.net` would allow
         // ANY CloudFront distribution — it is a shared public AWS domain, so

@@ -11,6 +11,10 @@ vi.mock("@/lib/prisma-client", () => ({
   },
 }));
 
+const requireAuthMock = vi.fn();
+vi.mock("@/app/api/auth", () => ({ requireAuth: () => requireAuthMock() }));
+
+import { ApiError, ErrorCodes } from "@/lib/errors";
 import { GET } from "./route";
 
 function request(url: string) {
@@ -45,6 +49,15 @@ describe("GET /api/health", () => {
   });
 
   describe("deep (?deep=1)", () => {
+    it("should reject anonymous callers without touching the database", async () => {
+      requireAuthMock.mockRejectedValue(
+        new ApiError("Not authenticated", 401, ErrorCodes.UNAUTHORIZED)
+      );
+      const res = await GET(request("http://localhost:3000/api/health?deep=1"));
+      expect(res.status).toBe(401);
+      expect(queryRawMock).not.toHaveBeenCalled();
+    });
+
     it("should report connected when the query succeeds", async () => {
       queryRawMock.mockResolvedValue([{ "?column?": 1 }]);
 

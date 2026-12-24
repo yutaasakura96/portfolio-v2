@@ -26,6 +26,8 @@ env:
   QUOTA_CU_HOURS: "100"
   WARN_RATIO: "0.7"
 
+permissions: {}
+
 jobs:
   check:
     name: Check compute usage against the free-tier cap
@@ -46,7 +48,6 @@ jobs:
 
           if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
             echo "::error::Neon API request failed (HTTP $http_code)"
-            echo "$body"
             exit 1
           fi
 
@@ -57,7 +58,6 @@ jobs:
 
           if [ "$compute_seconds" = "null" ] || [ -z "$compute_seconds" ]; then
             echo "::error::Could not read compute_time_seconds from the Neon API response"
-            echo "$body" | jq .
             exit 1
           fi
 

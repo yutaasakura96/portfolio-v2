@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma-client";
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { withErrorHandler, ApiError, ErrorCodes } from "@/lib/errors";
 import { reorderSchema } from "@/lib/validations/shared";
+import { revalidateDetailPages } from "@/lib/revalidate";
 import { revalidatePath } from "next/cache";
 
 export const PUT = withErrorHandler(async (request: NextRequest) => {
@@ -30,6 +31,7 @@ export const PUT = withErrorHandler(async (request: NextRequest) => {
   await prisma.$transaction(updates);
 
   revalidatePath("/projects");
+  revalidateDetailPages("/projects", []);
   revalidatePath("/");
 
   return Response.json({

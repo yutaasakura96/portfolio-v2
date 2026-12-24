@@ -1,9 +1,11 @@
 import { z } from "zod";
 
+import { httpUrl } from "./shared";
+
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const galleryImageSchema = z.object({
-  url: z.url(),
+  url: httpUrl(),
   alt: z.string().max(200),
   order: z.number().int().min(0),
 });
@@ -52,9 +54,9 @@ const projectFields = {
   role: z.string().max(200).optional(),
   techTags: z.array(z.string().max(50)).min(1, "At least one tech tag required"),
   images: z.array(galleryImageGroupSchema),
-  thumbnailImage: z.string().url().or(z.literal("")).optional(),
-  liveUrl: z.string().url().or(z.literal("")).optional(),
-  repoUrl: z.string().url().or(z.literal("")).optional(),
+  thumbnailImage: httpUrl().or(z.literal("")).optional(),
+  liveUrl: httpUrl().or(z.literal("")).optional(),
+  repoUrl: httpUrl().or(z.literal("")).optional(),
   featured: z.boolean(),
   displayOrder: z.number().int(),
   status: z.enum(["DRAFT", "PUBLISHED"]),

@@ -150,6 +150,17 @@ async function getTranslationPlan(): Promise<TranslationPlan> {
   };
 }
 
+/**
+ * Conditions that match a row only while its English text is still what was read.
+ * If the text was edited while the model was working, the write matches nothing, so
+ * removed text cannot come back in Japanese. The item then counts as not translated.
+ */
+function sameSource<T extends { id: string }, K extends keyof T>(row: T, fields: K[]) {
+  const where = { id: row.id } as Pick<T, K> & { id: string };
+  for (const field of fields) where[field] = row[field] as (typeof where)[K];
+  return where;
+}
+
 async function translateHero(apiKey: string): Promise<number> {
   const hero = await prisma.hero.findFirst();
   if (hero) {
@@ -166,20 +177,17 @@ async function translateHero(apiKey: string): Promise<number> {
       if (Array.isArray(hero.ctaButtons)) {
         const labels = (hero.ctaButtons as Array<{ label: string }>).map((b) => b.label);
         const rawLabels = await callHaiku(apiKey, { labels });
-        const translatedLabels =
-          rawLabels &&
-          typeof rawLabels === "object" &&
-          Array.isArray((rawLabels as { labels?: unknown }).labels)
-            ? (rawLabels as { labels: string[] }).labels
-            : [];
+        const reply = (rawLabels as { labels?: unknown } | null)?.labels;
+        const translatedLabels: unknown[] = Array.isArray(reply) ? reply : [];
         ctaButtonsJa = (hero.ctaButtons as Array<Record<string, unknown>>).map((b, i) => ({
           ...b,
-          label: translatedLabels[i] ?? b.label,
+          label: typeof translatedLabels[i] === "string" ? translatedLabels[i] : b.label,
         })) as unknown as Prisma.InputJsonValue;
       }
 
-      await prisma.hero.update({
-        where: { id: hero.id },
+      // The button labels are JSON, so compare the edit time instead of the text.
+      const { count } = await prisma.hero.updateMany({
+        where: { id: hero.id, updatedAt: hero.updatedAt },
         data: {
           headlineJa: "朝倉優太です！",
           subheadlineJa: translated.subheadline || null,
@@ -187,7 +195,7 @@ async function translateHero(apiKey: string): Promise<number> {
           ctaButtonsJa,
         },
       });
-      return 1;
+      return count;
     } catch (e) {
       console.error("Failed to translate hero:", e);
     }
@@ -210,8 +218,14 @@ async function translateAbout(apiKey: string): Promise<number> {
       const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
       if (!translated) return 0;
 
-      await prisma.aboutPage.update({
-        where: { id: "default" },
+      const { count } = await prisma.aboutPage.updateMany({
+        where: sameSource(about, [
+          "heading",
+          "subheading",
+          "profileTitle",
+          "introHeadline",
+          "introBio",
+        ]),
         data: {
           headingJa: translated.heading,
           subheadingJa: translated.subheading,
@@ -220,7 +234,7 @@ async function translateAbout(apiKey: string): Promise<number> {
           introBioJa: translated.introBio || null,
         },
       });
-      return 1;
+      return count;
     } catch (e) {
       console.error("Failed to translate about:", e);
     }
@@ -246,11 +260,11 @@ async function translateSettings(apiKey: string): Promise<number> {
       const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
       if (!translated) return 0;
 
-      await prisma.siteSettings.update({
-        where: { id: "default" },
+      const { count } = await prisma.siteSettings.updateMany({
+        where: sameSource(settings, ["siteDescription"]),
         data: { siteDescriptionJa: translated.siteDescription },
       });
-      return 1;
+      return count;
     } catch (e) {
       console.error("Failed to translate settings:", e);
     }
@@ -311,8 +325,15 @@ async function translateProject(apiKey: string, id: string): Promise<number> {
     const translated = validateTranslatedRecord(await callHaiku(apiKey, source), source);
     if (!translated) return 0;
 
-    await prisma.project.update({
-      where: { id: project.id },
+    const { count } = await prisma.project.updateMany({
+      where: sameSource(project, [
+        "title",
+        "shortDescription",
+        "description",
+        "problem",
+        "solution",
+        "role",
+      ]),
       data: {
         titleJa: translated.title,
         shortDescriptionJa: translated.shortDescription,
@@ -322,7 +343,7 @@ async function translateProject(apiKey: string, id: string): Promise<number> {
         roleJa: translated.role || null,
       },
     });
-    return 1;
+    return count;
   } catch (e) {
     console.error(`Failed to translate project ${project.slug}:`, e);
   }
@@ -340,15 +361,15 @@ async function translateBlogPost(apiKey: string, id: string): Promise<number> {
     const translated = validateTranslatedRecord(raw, source);
     if (!translated) return 0;
 
-    await prisma.blogPost.update({
-      where: { id: post.id },
+    const { count } = await prisma.blogPost.updateMany({
+      where: sameSource(post, ["title", "content", "excerpt"]),
       data: {
         titleJa: translated.title,
         contentJa: translated.content,
         excerptJa: translated.excerpt,
       },
     });
-    return 1;
+    return count;
   } catch (e) {
     console.error(`Failed to translate blog post ${post.slug}:`, e);
   }
@@ -383,11 +404,16 @@ async function translateExperience(apiKey: string): Promise<number> {
           console.error(`Incomplete translation for experience ${id}`);
           continue;
         }
-        await prisma.experience.update({
-          where: { id },
+        const written = await prisma.experience.updateMany({
+          where: {
+            id,
+            role: source.role,
+            description: source.description,
+            highlights: { equals: highlights },
+          },
           data: { roleJa: translated.role, descriptionJa: translated.description, highlightsJa },
         });
-        count++;
+        count += written.count;
       }
       return count;
     } catch (e) {
@@ -411,20 +437,22 @@ async function translateEducation(apiKey: string): Promise<number> {
       const replies = translatedItemsById(await callHaiku(apiKey, input));
       let count = 0;
 
-      for (const { id, ...source } of input) {
+      for (const education of educations) {
+        const { id } = education;
+        const source = { degree: education.degree, achievements: education.achievements ?? "" };
         const translated = validateTranslatedRecord(replies.get(id), source);
         if (!translated) {
           console.error(`Incomplete translation for education ${id}`);
           continue;
         }
-        await prisma.education.update({
-          where: { id },
+        const written = await prisma.education.updateMany({
+          where: sameSource(education, ["degree", "achievements"]),
           data: {
             degreeJa: translated.degree,
             achievementsJa: translated.achievements || null,
           },
         });
-        count++;
+        count += written.count;
       }
       return count;
     } catch (e) {
