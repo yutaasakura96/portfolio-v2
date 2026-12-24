@@ -199,12 +199,13 @@ Messages are read/archive only — no create or delete endpoint exists by design
 
 Auth routes implement the Cognito Hosted UI OAuth code flow. They manage HTTP-only cookies and do not use the standard auth helpers — they are the auth layer itself.
 
-| Method | Path                 | Auth   | Rate-limited | Notes                                                              |
-| ------ | -------------------- | ------ | ------------ | ------------------------------------------------------------------ |
-| `GET`  | `/api/auth/callback` | public | no           | Exchanges Cognito auth code for tokens; sets `access_token` cookie |
-| `GET`  | `/api/auth/me`       | public | no           | Returns current user from cookie if valid, else `null`             |
-| `POST` | `/api/auth/refresh`  | public | no           | Exchanges refresh token for new access token                       |
-| `POST` | `/api/auth/signout`  | public | no           | Clears session cookies                                             |
+| Method | Path                 | Auth   | Rate-limited | Notes                                                                            |
+| ------ | -------------------- | ------ | ------------ | -------------------------------------------------------------------------------- |
+| `GET`  | `/api/auth/login`    | public | no           | Sets the OAuth state cookie and redirects to Cognito                             |
+| `GET`  | `/api/auth/callback` | public | no           | Checks the OAuth state, exchanges the auth code for tokens, sets session cookies |
+| `GET`  | `/api/auth/me`       | public | no           | Returns current user from cookie if valid, else `null`                           |
+| `POST` | `/api/auth/refresh`  | public | no           | Exchanges refresh token for new access token                                     |
+| `POST` | `/api/auth/signout`  | public | no           | Clears session cookies                                                           |
 
 ---
 

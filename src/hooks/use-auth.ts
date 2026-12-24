@@ -17,24 +17,10 @@ export function useAuth() {
   });
 
   const signIn = useCallback(() => {
-    const domain = process.env.NEXT_PUBLIC_COGNITO_DOMAIN;
-    const clientId = process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID;
-
-    if (!domain || !clientId) {
-      throw new Error(
-        "Missing NEXT_PUBLIC_COGNITO_DOMAIN or NEXT_PUBLIC_COGNITO_CLIENT_ID in environment variables"
-      );
-    }
-
-    const redirectUri = `${window.location.origin}/api/auth/callback`;
-    const cognitoLoginUrl =
-      `https://${domain}/login` +
-      `?client_id=${clientId}` +
-      `&response_type=code` +
-      `&scope=openid+email+profile` +
-      `&redirect_uri=${encodeURIComponent(redirectUri)}`;
-
-    window.location.href = cognitoLoginUrl;
+    // Server route: sets the httpOnly OAuth state cookie, then redirects to Cognito.
+    // Needs a full navigation; the client router cannot follow an off-site redirect.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/api/auth/login");
   }, []);
 
   const signOut = useCallback(async () => {

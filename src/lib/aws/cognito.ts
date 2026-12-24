@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 
 export const COGNITO_CONFIG = {
   region: process.env.COGNITO_REGION!,
@@ -11,17 +11,48 @@ export const COGNITO_CONFIG = {
 export const COGNITO_ISSUER = `https://cognito-idp.${COGNITO_CONFIG.region}.amazonaws.com/${COGNITO_CONFIG.userPoolId}`;
 export const COGNITO_JWKS_URI = `${COGNITO_ISSUER}/.well-known/jwks.json`;
 
-// Cache the JWKS keyset — jose handles key rotation automatically
-const jwks = createRemoteJWKSet(new URL(COGNITO_JWKS_URI));
+// Cache the JWKS keyset (jose handles key rotation automatically). Created on
+// first use so importing this module never depends on env vars being set.
+let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+
+function getJwks() {
+  jwks ??= createRemoteJWKSet(new URL(COGNITO_JWKS_URI));
+  return jwks;
+}
+
+/** Checks shared by both token types: configured client, and the optional admin allowlist. */
+function assertTrustedClaims(
+  payload: JWTPayload,
+  tokenUse: "access" | "id",
+  tokenClientId: unknown
+): void {
+  // Compare against a non-empty value: a missing env var must not match a missing claim.
+  if (!COGNITO_CONFIG.clientId || tokenClientId !== COGNITO_CONFIG.clientId) {
+    throw new Error("Token was not issued for this app client");
+  }
+  if (payload.token_use !== tokenUse) {
+    throw new Error(`Expected a Cognito ${tokenUse} token`);
+  }
+  const adminSub = process.env.COGNITO_ADMIN_SUB?.trim();
+  if (adminSub && payload.sub !== adminSub) {
+    throw new Error("Token subject is not the configured admin");
+  }
+}
 
 /**
- * Verify a Cognito JWT (access token or ID token).
- * Returns the decoded payload or throws if invalid.
+ * Verify a Cognito access token issued to this app client.
+ * Cognito access tokens carry the client in `client_id` and have no `aud`.
  */
-export async function verifyJwt(token: string) {
-  const { payload } = await jwtVerify(token, jwks, {
-    issuer: COGNITO_ISSUER,
-  });
+export async function verifyAccessToken(token: string): Promise<JWTPayload> {
+  const { payload } = await jwtVerify(token, getJwks(), { issuer: COGNITO_ISSUER });
+  assertTrustedClaims(payload, "access", payload.client_id);
+  return payload;
+}
+
+/** Verify a Cognito ID token issued to this app client (the client is in `aud`). */
+export async function verifyIdToken(token: string): Promise<JWTPayload> {
+  const { payload } = await jwtVerify(token, getJwks(), { issuer: COGNITO_ISSUER });
+  assertTrustedClaims(payload, "id", payload.aud);
   return payload;
 }
 

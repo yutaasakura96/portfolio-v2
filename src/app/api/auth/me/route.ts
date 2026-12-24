@@ -1,5 +1,5 @@
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
-import { verifyJwt } from "@/lib/aws/cognito";
+import { verifyAccessToken } from "@/lib/aws/cognito";
 import { cookies } from "next/headers";
 
 export const GET = withErrorHandler(async () => {
@@ -11,7 +11,7 @@ export const GET = withErrorHandler(async () => {
   }
 
   try {
-    const payload = await verifyJwt(token);
+    const payload = await verifyAccessToken(token);
     return Response.json({
       data: {
         email: payload.email,

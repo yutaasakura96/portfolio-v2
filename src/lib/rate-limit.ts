@@ -55,10 +55,15 @@ export async function rateLimit(
 }
 
 /**
- * Get IP from request headers (works behind proxies like Amplify/CloudFront).
+ * Get the client IP for rate limiting.
+ *
+ * CloudFront (which fronts Amplify) APPENDS the connecting address to any
+ * X-Forwarded-For the client sent, so only the last entry is trustworthy.
+ * Every earlier entry is client-controlled: reading the first one would let a
+ * caller pick a fresh rate-limit bucket on each request.
  */
 export function getClientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return "127.0.0.1";
+  const lastHop = forwarded?.split(",").at(-1)?.trim();
+  return lastHop || "127.0.0.1";
 }

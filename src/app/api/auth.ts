@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma-client";
-import { verifyJwt } from "@/lib/aws/cognito";
+import { verifyAccessToken } from "@/lib/aws/cognito";
 import { ApiError, ErrorCodes } from "@/lib/errors";
 import { cookies } from "next/headers";
 import { createHash } from "crypto";
@@ -22,7 +22,7 @@ export async function requireAuth(): Promise<AuthUser> {
   }
 
   try {
-    const payload = await verifyJwt(token);
+    const payload = await verifyAccessToken(token);
     return {
       email: payload.email as string,
       sub: payload.sub as string,
@@ -41,7 +41,7 @@ export async function optionalAuth(): Promise<AuthUser | null> {
     const cookieStore = await cookies();
     const token = cookieStore.get("access_token")?.value;
     if (!token) return null;
-    const payload = await verifyJwt(token);
+    const payload = await verifyAccessToken(token);
     return { email: payload.email as string, sub: payload.sub as string };
   } catch {
     return null;

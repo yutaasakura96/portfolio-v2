@@ -1,31 +1,48 @@
 import { withErrorHandler } from "@/lib/errors";
-import { exchangeCodeForTokens, verifyJwt } from "@/lib/aws/cognito";
+import { exchangeCodeForTokens, verifyIdToken } from "@/lib/aws/cognito";
+import { DEFAULT_ORIGIN, getAppOrigin, isValidState, OAUTH_STATE_COOKIE } from "@/lib/oauth";
 import { NextRequest, NextResponse } from "next/server";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
-  const protocol = request.headers.get("x-forwarded-proto") || "https";
-  const host =
-    request.headers.get("x-forwarded-host") || request.headers.get("host") || request.nextUrl.host;
-  const baseUrl = `${protocol}://${host}`;
+  const baseUrl = getAppOrigin(request) ?? DEFAULT_ORIGIN;
+
+  // The state cookie is single-use, so every outcome clears it.
+  const redirectAndClearState = (location: URL) => {
+    const response = NextResponse.redirect(location);
+    response.cookies.set(OAUTH_STATE_COOKIE, "", { path: "/api/auth", maxAge: 0 });
+    return response;
+  };
+  const failWith = (reason: string) => {
+    const loginUrl = new URL("/admin/login", baseUrl);
+    loginUrl.searchParams.set("error", reason);
+    return redirectAndClearState(loginUrl);
+  };
 
   const searchParams = request.nextUrl.searchParams;
   const code = searchParams.get("code");
   const error = searchParams.get("error");
 
   if (error) {
-    return NextResponse.redirect(new URL(`/admin/login?error=${error}`, baseUrl));
+    return failWith(error);
   }
 
   if (!code) {
-    return NextResponse.redirect(new URL("/admin/login?error=no_code", baseUrl));
+    return failWith("no_code");
+  }
+
+  // Reject callbacks this browser did not start (login CSRF).
+  const expectedState = request.cookies.get(OAUTH_STATE_COOKIE)?.value;
+  if (!isValidState(searchParams.get("state"), expectedState)) {
+    console.error("OAuth callback rejected: state missing or mismatched");
+    return failWith("auth_failed");
   }
 
   try {
     const redirectUri = `${baseUrl}/api/auth/callback`;
     const tokens = await exchangeCodeForTokens(code, redirectUri);
-    await verifyJwt(tokens.id_token);
+    await verifyIdToken(tokens.id_token);
 
-    const response = NextResponse.redirect(new URL("/admin", baseUrl));
+    const response = redirectAndClearState(new URL("/admin", baseUrl));
     const isProduction = process.env.NODE_ENV === "production";
 
     response.cookies.set("access_token", tokens.access_token, {
@@ -53,7 +70,12 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     });
 
     return response;
-  } catch {
-    return NextResponse.redirect(new URL("/admin/login?error=auth_failed", baseUrl));
+  } catch (error) {
+    // Message only: never log the code or the tokens.
+    console.error(
+      "OAuth callback failed:",
+      error instanceof Error ? error.message : "unknown error"
+    );
+    return failWith("auth_failed");
   }
 });

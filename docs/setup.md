@@ -53,20 +53,19 @@ Copy `.env.example` to `.env` and fill in real values. Production variables are 
 
 #### Cognito (Auth)
 
-| Variable                             | Purpose                                                                |
-| ------------------------------------ | ---------------------------------------------------------------------- |
-| `COGNITO_USER_POOL_ID`               | Cognito user pool ID — used for JWT verification on the server         |
-| `COGNITO_CLIENT_ID`                  | Cognito app client ID — used in the OAuth code flow                    |
-| `COGNITO_CLIENT_SECRET`              | Cognito app client secret — used server-side to exchange auth codes    |
-| `COGNITO_REGION`                     | AWS region where the Cognito user pool lives                           |
-| `COGNITO_DOMAIN`                     | Hosted UI domain (e.g. `your-domain.auth.region.amazoncognito.com`)    |
-| `COGNITO_ALLOWED_CALLBACK_URL_LOCAL` | Allowed OAuth callback URL for local development                       |
-| `COGNITO_ALLOWED_SIGNOUT_URL_LOCAL`  | Allowed sign-out redirect URL for local development                    |
-| `COGNITO_ALLOWED_CALLBACK_URL_PROD`  | Allowed OAuth callback URL for production                              |
-| `COGNITO_DEFAULT_REDIRECT_URL`       | Default post-login redirect (must match Cognito app client config)     |
-| `COGNITO_ALLOWED_SIGNOUT_URL_PROD`   | Allowed sign-out redirect URL for production                           |
-| `NEXT_PUBLIC_COGNITO_CLIENT_ID`      | Client-side Cognito client ID (embedded in the frontend bundle)        |
-| `NEXT_PUBLIC_COGNITO_DOMAIN`         | Client-side Cognito Hosted UI domain (embedded in the frontend bundle) |
+| Variable                             | Purpose                                                                          |
+| ------------------------------------ | -------------------------------------------------------------------------------- |
+| `COGNITO_USER_POOL_ID`               | Cognito user pool ID — used for JWT verification on the server                   |
+| `COGNITO_CLIENT_ID`                  | Cognito app client ID — used in the OAuth code flow                              |
+| `COGNITO_CLIENT_SECRET`              | Cognito app client secret — used server-side to exchange auth codes              |
+| `COGNITO_REGION`                     | AWS region where the Cognito user pool lives                                     |
+| `COGNITO_DOMAIN`                     | Hosted UI domain (e.g. `your-domain.auth.region.amazoncognito.com`)              |
+| `COGNITO_ADMIN_SUB`                  | Optional: the one Cognito user ID (`sub`) allowed in; blank allows any pool user |
+| `COGNITO_ALLOWED_CALLBACK_URL_LOCAL` | Allowed OAuth callback URL for local development                                 |
+| `COGNITO_ALLOWED_SIGNOUT_URL_LOCAL`  | Allowed sign-out redirect URL for local development                              |
+| `COGNITO_ALLOWED_CALLBACK_URL_PROD`  | Allowed OAuth callback URL for production                                        |
+| `COGNITO_DEFAULT_REDIRECT_URL`       | Default post-login redirect (must match Cognito app client config)               |
+| `COGNITO_ALLOWED_SIGNOUT_URL_PROD`   | Allowed sign-out redirect URL for production                                     |
 
 #### SES (Email)
 

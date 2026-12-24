@@ -17,6 +17,8 @@ frontend:
           COGNITO_CLIENT_ID=${COGNITO_CLIENT_ID}
           COGNITO_CLIENT_SECRET=${COGNITO_CLIENT_SECRET}
           COGNITO_USER_POOL_ID=${COGNITO_USER_POOL_ID}
+          # Optional: restrict admin access to one Cognito user (blank = any pool user)
+          COGNITO_ADMIN_SUB=${COGNITO_ADMIN_SUB}
 
           # Database — DIRECT_URL only needed for prisma migrate deploy in build
           DATABASE_URL=${DATABASE_URL}

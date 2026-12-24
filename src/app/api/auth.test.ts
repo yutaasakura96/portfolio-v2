@@ -26,7 +26,7 @@ vi.mock("next/headers", () => ({
 
 // Mock the Cognito JWT verifier — keep it free of jose / Cognito network calls.
 vi.mock("@/lib/aws/cognito", () => ({
-  verifyJwt: (token: string) => verifyJwtMock(token),
+  verifyAccessToken: (token: string) => verifyJwtMock(token),
 }));
 
 // Mock the Prisma singleton — used by requireApiKey for DB lookups.

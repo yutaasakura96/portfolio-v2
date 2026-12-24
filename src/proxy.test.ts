@@ -13,8 +13,11 @@ vi.mock("jose", () => ({
 // Set env vars before module import
 vi.stubEnv("COGNITO_REGION", "us-east-1");
 vi.stubEnv("COGNITO_USER_POOL_ID", "us-east-1_TestPool");
+vi.stubEnv("COGNITO_CLIENT_ID", "test-client");
 
-import { proxy } from "./proxy";
+// Dynamic import: static imports are hoisted above stubEnv, and the Cognito
+// config reads its env vars at module load.
+const { proxy } = await import("./proxy");
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -74,10 +77,20 @@ describe("proxy", () => {
     });
 
     it("should pass through when JWT is valid", async () => {
-      jwtVerifyMock.mockResolvedValueOnce({ payload: { sub: "user1" } });
+      jwtVerifyMock.mockResolvedValueOnce({
+        payload: { sub: "user1", token_use: "access", client_id: "test-client" },
+      });
       const res = await proxy(makeRequest("/admin/dashboard", "valid-token"));
       expect(res.status).toBe(200);
       expect(jwtVerifyMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("should redirect when the token was issued to another app client", async () => {
+      jwtVerifyMock.mockResolvedValueOnce({
+        payload: { sub: "user1", token_use: "access", client_id: "other-client" },
+      });
+      const res = await proxy(makeRequest("/admin/dashboard", "other-client-token"));
+      expect(res.status).toBe(307);
     });
 
     it("should encode the original pathname in the redirect query param", async () => {

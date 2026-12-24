@@ -2,12 +2,18 @@ import type { NextConfig } from "next";
 import path from "node:path";
 import bundleAnalyzer from "@next/bundle-analyzer";
 import { withSentryConfig } from "@sentry/nextjs";
+import { buildContentSecurityPolicy } from "./src/lib/csp";
+
+const CLOUDFRONT_HOST = "d11brb6l7qspvw.cloudfront.net";
 
 const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.ANALYZE === "true",
 });
 
 const nextConfig: NextConfig = {
+  // Stops `next dev` from writing its own instructions into AGENTS.md, which is
+  // maintained by hand in this repo.
+  agentRules: false,
   // Fix Turbopack workspace root detection when a stray package-lock.json
   // exists in a parent directory (e.g. /Documents/GitHub/package-lock.json).
   turbopack: {
@@ -58,6 +64,16 @@ const nextConfig: NextConfig = {
       {
         key: "Permissions-Policy",
         value: "camera=(), microphone=(), geolocation=()",
+      },
+      {
+        // Report-only: violations show in the browser console, nothing is blocked.
+        // Rename to "Content-Security-Policy" to enforce.
+        key: "Content-Security-Policy-Report-Only",
+        value: buildContentSecurityPolicy({
+          isDev: process.env.NODE_ENV === "development",
+          assetHost: CLOUDFRONT_HOST,
+          sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+        }),
       },
     ];
 
@@ -113,7 +129,7 @@ const nextConfig: NextConfig = {
         // reachability path behind the AVIF RCE (GHSA-2xp9-vwfh-vxw4). Keep this
         // in sync with CLOUDFRONT_DOMAIN in .env / Amplify Console env vars.
         protocol: "https",
-        hostname: "d11brb6l7qspvw.cloudfront.net",
+        hostname: CLOUDFRONT_HOST,
       },
       {
         protocol: "https",
