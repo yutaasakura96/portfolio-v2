@@ -233,6 +233,9 @@ export default function AdminSettingsPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               Your Google Analytics 4 measurement ID. Leave blank to disable.
             </p>
+            {errors.googleAnalyticsId && (
+              <p className="mt-1 text-sm text-destructive">{errors.googleAnalyticsId.message}</p>
+            )}
           </div>
         </section>
 

@@ -1,4 +1,5 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
+import { getVisibleFilter } from "@/app/api/visibility";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { Prisma, prisma } from "@/lib/prisma-client";
 import { educationCreateSchema } from "@/lib/validations/education";
@@ -6,18 +7,7 @@ import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
-  const searchParams = request.nextUrl.searchParams;
-  const visible = searchParams.get("visible") ?? "true";
-
-  const where: Prisma.EducationWhereInput = {};
-
-  if (visible === "all") {
-    await requireAuthOrApiKey(request);
-  } else if (visible === "true") {
-    where.visible = true;
-  } else {
-    where.visible = false;
-  }
+  const where: Prisma.EducationWhereInput = await getVisibleFilter(request);
 
   const education = await prisma.education.findMany({
     where,

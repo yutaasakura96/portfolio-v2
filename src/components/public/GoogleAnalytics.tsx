@@ -1,5 +1,6 @@
 "use client";
 
+import { toInlineScriptJson } from "@/lib/inline-script";
 import Script from "next/script";
 
 interface GoogleAnalyticsProps {
@@ -12,7 +13,7 @@ export function GoogleAnalytics({ gaId }: GoogleAnalyticsProps) {
   return (
     <>
       <Script
-        src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
+        src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
         strategy="afterInteractive"
       />
       <Script id="google-analytics" strategy="afterInteractive">
@@ -20,7 +21,7 @@ export function GoogleAnalytics({ gaId }: GoogleAnalyticsProps) {
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}
           gtag('js', new Date());
-          gtag('config', '${gaId}');
+          gtag('config', ${toInlineScriptJson(gaId)});
         `}
       </Script>
     </>

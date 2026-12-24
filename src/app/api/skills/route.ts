@@ -1,4 +1,5 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
+import { getVisibleFilter } from "@/app/api/visibility";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { prisma, Prisma } from "@/lib/prisma-client";
 import { skillCreateSchema } from "@/lib/validations/skill";
@@ -6,19 +7,8 @@ import { revalidatePath } from "next/cache";
 import { NextRequest } from "next/server";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
-  const searchParams = request.nextUrl.searchParams;
-  const visible = searchParams.get("visible") ?? "true";
-  const grouped = searchParams.get("grouped") === "true";
-
-  const where: Prisma.SkillWhereInput = {};
-
-  if (visible === "all") {
-    await requireAuthOrApiKey(request);
-  } else if (visible === "true") {
-    where.visible = true;
-  } else {
-    where.visible = false;
-  }
+  const grouped = request.nextUrl.searchParams.get("grouped") === "true";
+  const where: Prisma.SkillWhereInput = await getVisibleFilter(request);
 
   const skills = await prisma.skill.findMany({
     where,

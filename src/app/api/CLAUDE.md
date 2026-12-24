@@ -34,7 +34,7 @@ type ApiErrorResponse = {
 };
 ```
 
-**Do NOT** wrap responses in `{ data: { success: true } }` or `{ data: { success: true, message: "..." } }`. Return `{ data: T }` where `T` is the entity, or `204 No Content` (no body) for empty-success cases like sign-out / token refresh / DELETE.
+**Do NOT** wrap responses in `{ data: { success: true } }` or `{ data: { success: true, message: "..." } }`. Return `{ data: T }` where `T` is the entity, or `204 No Content` (no body) for empty-success cases like token refresh / DELETE. Sign-out returns `{ data: { logoutUrl } }`: the browser must visit that URL to end the Cognito session.
 
 ## Required Skeleton
 
@@ -164,7 +164,7 @@ After any mutation that affects a public page, call `revalidatePath` for every a
 
 - **Public POST endpoints** (currently only contact): rate-limit, honeypot, no auth.
 - **All other mutations:** `requireAuth` or `requireAuthOrApiKey(request)` first, then validate.
-- **Public GET endpoints:** no auth, but if any param can expose admin data (`?status=DRAFT`, `visible=all`), gate that branch with `requireAuthOrApiKey(request)`.
+- **Public GET endpoints:** no auth, but if a param can expose admin data (`?status=`, `?visible=`), require `requireAuthOrApiKey(request)` for **every value except the public one**, never just for the known admin values. Use `getVisibleFilter(request)` from `@/app/api/visibility` for `visible`.
 - **`GET /api/admin/dashboard-stats`** — admin-only aggregate endpoint. Returns counts (projects, posts, messages, skills), published/draft breakdowns, certification expiry data, recent unread messages, merged recent activity (projects + posts sorted by `updatedAt`), a content completeness checklist, and `translationStats` (JA translation coverage across 7 entity types). Uses `requireAuthOrApiKey`, uses `groupBy` to consolidate counts (projects by status, posts by status, messages by read/archived). Response shape: `{ data: DashboardStats }` (single resource envelope).
 - **`GET /api/admin/dashboard-external`** — admin-only endpoint that fetches live status from external services in parallel: Sentry REST API, AWS Amplify SDK (dynamic import), production health ping, and GA config check. Each source degrades gracefully (returns `{ configured: false }` or `null`) when env vars are missing. Uses `requireAuthOrApiKey`, `AbortSignal.timeout()` for external HTTP calls. Response shape: `{ data: ExternalStats }` (single resource envelope).
 - **`/api/skills` and `/api/skill-categories`** — skills support `visible` filtering plus grouped responses; skill categories are a separate reorderable resource.

@@ -13,7 +13,13 @@ export const siteSettingsUpdateSchema = z.object({
     })
     .optional(),
   email: z.string().email("Invalid email address").max(254),
-  googleAnalyticsId: z.string().max(50).optional().or(z.literal("")),
+  googleAnalyticsId: z
+    .string()
+    .trim()
+    .max(50)
+    .regex(/^[A-Z]{1,3}-[A-Z0-9-]+$/, "Enter a valid measurement ID, such as G-XXXXXXXXXX")
+    .optional()
+    .or(z.literal("")),
 });
 
 export type SiteSettingsUpdateInput = z.infer<typeof siteSettingsUpdateSchema>;

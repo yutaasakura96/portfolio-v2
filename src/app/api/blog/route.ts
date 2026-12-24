@@ -16,14 +16,16 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const page = parseInt(searchParams.get("page") || "1");
   const limit = Math.min(parseInt(searchParams.get("limit") ?? "10", 10), 50);
 
-  // Require auth to view all statuses (including drafts)
-  if (status === "all") {
+  // Anything other than published posts is admin-only
+  if (status !== "PUBLISHED") {
     await requireAuthOrApiKey(request);
   }
 
   const where: Prisma.BlogPostWhereInput = {};
-  if (status !== "all") {
-    where.status = status as Prisma.BlogPostWhereInput["status"];
+  if (status === "PUBLISHED" || status === "DRAFT") {
+    where.status = status;
+  } else if (status !== "all") {
+    throw new ApiError("Invalid status", 400, ErrorCodes.VALIDATION_ERROR);
   }
   if (tag) {
     where.tags = { has: tag };

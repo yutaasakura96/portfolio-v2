@@ -83,7 +83,7 @@ class ApiClient {
   }
 
   signOut() {
-    return this.request<void>("/auth/signout", {
+    return this.request<ApiResponse<{ logoutUrl: string | null }>>("/auth/signout", {
       method: "POST",
     });
   }

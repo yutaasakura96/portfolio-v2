@@ -1,9 +1,25 @@
+import { COGNITO_CONFIG, revokeToken } from "@/lib/aws/cognito";
 import { withErrorHandler } from "@/lib/errors";
-import { revokeToken } from "@/lib/aws/cognito";
+import { getAppOrigin } from "@/lib/oauth";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-export const POST = withErrorHandler(async () => {
+/**
+ * Cognito keeps its own browser session, so clearing our cookies alone lets the next
+ * person sign back in without a password. The browser must visit this URL to end it.
+ */
+function getLogoutUrl(request: NextRequest): string | null {
+  const { domain, clientId } = COGNITO_CONFIG;
+  const origin = getAppOrigin(request);
+  if (!domain || !clientId || !origin) return null;
+
+  const url = new URL(`https://${domain}/logout`);
+  // logout_uri must exactly match an allowed sign-out URL on the app client.
+  url.search = new URLSearchParams({ client_id: clientId, logout_uri: origin }).toString();
+  return url.toString();
+}
+
+export const POST = withErrorHandler(async (request: NextRequest) => {
   try {
     const cookieStore = await cookies();
     const refreshToken = cookieStore.get("refresh_token")?.value;
@@ -14,7 +30,7 @@ export const POST = withErrorHandler(async () => {
     // Non-fatal: proceed with cookie clearing even if revocation fails
   }
 
-  const response = new NextResponse(null, { status: 204 });
+  const response = NextResponse.json({ data: { logoutUrl: getLogoutUrl(request) } });
   const isProduction = process.env.NODE_ENV === "production";
 
   response.cookies.set("access_token", "", {

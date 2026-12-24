@@ -24,8 +24,13 @@ export function useAuth() {
   }, []);
 
   const signOut = useCallback(async () => {
-    await apiClient.signOut();
+    const { data } = await apiClient.signOut();
     queryClient.clear();
+    if (data.logoutUrl) {
+      // Full navigation: ends the Cognito session too, then returns to the home page.
+      window.location.assign(data.logoutUrl);
+      return;
+    }
     router.push("/admin/login");
   }, [queryClient, router]);
 
