@@ -48,7 +48,7 @@ export function registerTranslationTools(server: McpServer): void {
       id: z.string(),
       sourceHash: z.string().describe("sourceHash of the job, unchanged"),
       translation: z
-        .record(z.union([z.string(), z.array(z.string())]))
+        .record(z.string(), z.union([z.string(), z.array(z.string())]))
         .describe("Japanese text under the same field names as `source`"),
     },
     async (input) => {
