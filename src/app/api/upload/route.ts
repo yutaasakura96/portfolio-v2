@@ -29,6 +29,9 @@ const ALLOWED_FOLDERS = [
 
 type AllowedFolder = (typeof ALLOWED_FOLDERS)[number];
 
+/** A record id, or "new" before the first save. It becomes part of the storage key. */
+const entityIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
 const deleteUploadSchema = z.object({
   key: z.string().min(1).max(500),
 });
@@ -63,6 +66,10 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     );
   }
 
+  if (entityId && !entityIdSchema.safeParse(entityId).success) {
+    throw new ApiError("Invalid entityId", 400, "INVALID_ENTITY_ID");
+  }
+
   if (file.size > MAX_FILE_SIZE) {
     throw new ApiError("File size exceeds 10MB limit", 400, "FILE_TOO_LARGE");
   }
@@ -74,12 +81,15 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const url = await uploadToS3(buffer, "resume/resume_latest.pdf", "application/pdf");
+    // A new key each time: files are cached for a year, so a reused address would
+    // keep showing the old resume.
+    const key = `resume/resume_${nanoid(12)}.pdf`;
+    const url = await uploadToS3(buffer, key, "application/pdf");
 
     return Response.json({
       data: {
         urls: { original: url },
-        key: "resume/resume_latest.pdf",
+        key,
       },
     });
   }
@@ -268,7 +278,7 @@ export const DELETE = withErrorHandler(async (req: NextRequest) => {
     "resume/",
     "education/",
   ];
-  if (!validPrefixes.some((prefix) => key.startsWith(prefix))) {
+  if (!validPrefixes.some((prefix) => key.startsWith(prefix)) || key.split("/").includes("..")) {
     throw new ApiError("Invalid key prefix", 400, "INVALID_KEY");
   }
 

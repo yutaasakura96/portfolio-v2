@@ -5,7 +5,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { model, revalidatePathMock, deleteObjectsMock } = vi.hoisted(() => ({
+const { model, revalidatePathMock, deleteObjectsMock, deleteUnusedAssetMock } = vi.hoisted(() => ({
   model: {
     findUnique: vi.fn(),
     findFirst: vi.fn(),
@@ -15,6 +15,7 @@ const { model, revalidatePathMock, deleteObjectsMock } = vi.hoisted(() => ({
   },
   revalidatePathMock: vi.fn(),
   deleteObjectsMock: vi.fn(),
+  deleteUnusedAssetMock: vi.fn(),
 }));
 
 vi.mock("@/app/api/auth", () => ({ requireAuthOrApiKey: vi.fn() }));
@@ -22,6 +23,7 @@ vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 vi.mock("@/lib/aws/s3", () => ({
   deleteImageVariants: deleteObjectsMock,
   deleteS3Folder: deleteObjectsMock,
+  deleteUnusedAsset: deleteUnusedAssetMock,
 }));
 vi.mock("@/lib/prisma-client", () => ({
   Prisma: { JsonNull: "JsonNull" },
@@ -39,8 +41,8 @@ vi.mock("@/lib/prisma-client", () => ({
 }));
 
 import { PUT as putAbout } from "./about/route";
-import { PUT as putPost } from "./blog/[id]/route";
-import { PUT as putEducation } from "./education/[id]/route";
+import { DELETE as deletePost, PUT as putPost } from "./blog/[id]/route";
+import { DELETE as deleteEducation, PUT as putEducation } from "./education/[id]/route";
 import { PUT as putExperience } from "./experience/[id]/route";
 import { PUT as putHero } from "./hero/route";
 import { DELETE as deleteProject, PUT as putProject } from "./projects/[id]/route";
@@ -184,5 +186,46 @@ describe("DELETE /api/skills/[id]", () => {
     expect(model.delete).toHaveBeenCalledOnce();
     expect(deleteObjectsMock).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
+  });
+});
+
+describe("Files of removed content", () => {
+  const FILE = "https://cdn.example.com/education/1/doc_a.pdf";
+  const remove = () => new NextRequest("http://localhost/api", { method: "DELETE" });
+
+  it("should offer the education document for deletion when the record is deleted", async () => {
+    model.findUnique.mockResolvedValue({ id: "1", documentUrl: FILE });
+    expect((await deleteEducation(remove(), context)).status).toBe(204);
+    expect(deleteUnusedAssetMock).toHaveBeenCalledWith(FILE, null, expect.any(Function));
+  });
+
+  it("should offer the old resume, and keep it only while a plain link uses it", async () => {
+    const old = "https://cdn.example.com/resume/resume_a.pdf";
+    model.findFirst.mockResolvedValue({ id: "1", resumeUrl: old });
+    const button = { label: "CV", url: old, variant: "primary" };
+    for (const [type, used] of [
+      ["resume", false],
+      ["link", true],
+    ] as const) {
+      deleteUnusedAssetMock.mockClear();
+      model.upsert.mockResolvedValue({ id: "1", resumeUrl: "" });
+      await putHero(
+        put({ headline: "h", bio: "b", resumeUrl: "", ctaButtons: [{ ...button, type }] })
+      );
+      const [before, after, isStillUsed] = deleteUnusedAssetMock.mock.calls[0];
+      expect([before, after]).toEqual([old, ""]);
+      expect(await isStillUsed(old)).toBe(used);
+    }
+  });
+
+  it("should delete a post before its images, and still succeed if storage fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    model.findUnique.mockResolvedValue({ id: "1", slug: "s", featuredImage: FILE });
+    deleteObjectsMock.mockRejectedValue(new Error("storage down"));
+    expect((await deletePost(remove(), context)).status).toBe(204);
+    expect(model.delete.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteObjectsMock.mock.invocationCallOrder[0]
+    );
+    expect(deleteUnusedAssetMock).toHaveBeenCalledWith(FILE, null, expect.any(Function));
   });
 });

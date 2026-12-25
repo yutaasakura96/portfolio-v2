@@ -88,7 +88,7 @@ describe("POST /api/contact", () => {
     it("should treat an empty honeypot as legitimate and proceed", async () => {
       const res = await POST(makePost({ ...validBody, honeypot: "" }));
       expect(res.status).toBe(200);
-      expect(rateLimitMock).toHaveBeenCalledTimes(1);
+      expect(rateLimitMock).toHaveBeenCalledTimes(2); // visitor limit, then the daily email limit
       expect(contactMessageCreateMock).toHaveBeenCalledTimes(1);
     });
   });
@@ -171,6 +171,18 @@ describe("POST /api/contact", () => {
       expect(contactMessageCreateMock).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ subject: "" }) })
       );
+    });
+
+    it("should save the message but send no email once the daily email limit is reached", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      rateLimitMock
+        .mockResolvedValueOnce({ success: true, remaining: 4, resetTime: 0 })
+        .mockResolvedValueOnce({ success: false, remaining: 0, resetTime: 0 });
+      const res = await POST(makePost(validBody));
+      expect(res.status).toBe(200);
+      expect(contactMessageCreateMock).toHaveBeenCalledTimes(1);
+      expect(sendContactNotificationMock).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
     });
 
     it("should still return 200 when SES fails (fire-and-forget)", async () => {

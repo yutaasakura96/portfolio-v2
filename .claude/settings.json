@@ -18,15 +18,12 @@
       "Bash(git branch:*)",
       "Bash(git show:*)",
       "Bash(grep:*)",
-      "Bash(find:*)",
       "Bash(wc:*)",
       "Bash(ls:*)",
       "Bash(head:*)",
       "Bash(tail:*)",
       "Bash(cat:*)",
       "Bash(gh issue:*)",
-      "Bash(curl -sI:*)",
-      "Bash(curl -s:*)",
       "WebSearch"
     ]
   },

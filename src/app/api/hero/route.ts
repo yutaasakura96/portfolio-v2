@@ -1,4 +1,5 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
+import { deleteUnusedAsset } from "@/lib/aws/s3";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { Prisma, prisma } from "@/lib/prisma-client";
 import { clearStaleTranslations } from "@/lib/stale-translations";
@@ -56,6 +57,11 @@ export const PUT = withErrorHandler(async (request: NextRequest) => {
   });
 
   revalidatePath("/");
+  // A "resume" button opens the current resume whatever address it stores, so only
+  // a plain link can still need the old file.
+  await deleteUnusedAsset(existingHero?.resumeUrl, hero.resumeUrl, async (url) =>
+    (parsed.data.ctaButtons ?? []).some((b) => b.type !== "resume" && b.url === url)
+  );
 
   return Response.json({ data: hero });
 });

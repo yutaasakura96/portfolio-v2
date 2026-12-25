@@ -16,7 +16,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   });
 
   if (grouped) {
-    const groupedData: Record<string, typeof skills> = {};
+    // No prototype: a category may be named like an inherited property.
+    const groupedData: Record<string, typeof skills> = Object.create(null);
     for (const skill of skills) {
       if (!groupedData[skill.category]) {
         groupedData[skill.category] = [];

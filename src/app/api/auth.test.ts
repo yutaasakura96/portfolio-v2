@@ -15,7 +15,9 @@ const { prismaMock, verifyJwtMock } = vi.hoisted(() => {
 
 // Mock next/headers' cookies() — controllable per-test via mockCookieValue.
 let mockCookieValue: string | undefined;
+let mockHeaders = new Headers();
 vi.mock("next/headers", () => ({
+  headers: async () => mockHeaders,
   cookies: vi.fn(async () => ({
     get: (name: string) =>
       name === "access_token" && mockCookieValue !== undefined
@@ -40,6 +42,7 @@ import { ApiError, ErrorCodes } from "@/lib/errors";
 beforeEach(() => {
   vi.resetAllMocks();
   mockCookieValue = undefined;
+  mockHeaders = new Headers();
   // Restore the fire-and-forget update mock after resetAllMocks clears it.
   prismaMock.apiKey.update.mockResolvedValue({});
 });
@@ -80,6 +83,33 @@ describe("requireAuth", () => {
       code: ErrorCodes.UNAUTHORIZED,
     });
     await expect(requireAuth()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("requests started by another site", () => {
+  it("should not use the session cookie", async () => {
+    mockCookieValue = "valid.jwt.token";
+    mockHeaders = new Headers({ "sec-fetch-site": "cross-site" });
+    verifyJwtMock.mockResolvedValue({ email: "admin@example.com", sub: "user-123" });
+
+    await expect(requireAuth()).rejects.toMatchObject({ statusCode: 401 });
+    await expect(optionalAuth()).resolves.toBeNull();
+    await expect(requireAuthOrApiKey(makeRequest())).rejects.toMatchObject({ statusCode: 401 });
+  });
+});
+
+describe("API key age", () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  it("should accept a key just under a year old and refuse one just over", async () => {
+    prismaMock.apiKey.findUnique.mockResolvedValueOnce({ id: "k", createdAt: daysAgo(364) });
+    await expect(requireAuthOrApiKey(makeRequest("Bearer raw"))).resolves.toBeTruthy();
+
+    prismaMock.apiKey.findUnique.mockResolvedValueOnce({ id: "k", createdAt: daysAgo(366) });
+    await expect(requireAuthOrApiKey(makeRequest("Bearer raw"))).rejects.toMatchObject({
+      statusCode: 401,
+      message: expect.stringContaining("expired"),
+    });
   });
 });
 
@@ -126,7 +156,7 @@ describe("requireAuthOrApiKey", () => {
 
   it("should return a user when no cookie is set but a valid API key is provided", async () => {
     mockCookieValue = undefined;
-    prismaMock.apiKey.findUnique.mockResolvedValueOnce({ id: "key-abc" });
+    prismaMock.apiKey.findUnique.mockResolvedValueOnce({ id: "key-abc", createdAt: new Date() });
 
     const user = await requireAuthOrApiKey(makeRequest("Bearer valid-raw-key"));
     expect(user).toEqual({ email: "api-key", sub: "apikey:key-abc" });

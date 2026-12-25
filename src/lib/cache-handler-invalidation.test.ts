@@ -18,6 +18,7 @@ type Handler = {
 const redis = {
   hash: new Map<string, string>(),
   strings: new Map<string, string>(),
+  ttls: new Map<string, number>(),
   down: false,
   failCommands: new Set<string>(),
 };
@@ -40,6 +41,7 @@ function run([name, , ...args]: Command, key: string): Reply {
       return { result: redis.strings.get(key) ?? null };
     case "SET":
       redis.strings.set(key, String(args[0]));
+      redis.ttls.set(key, Number(args[2]));
       return { result: "OK" };
     default:
       return { error: `unknown command ${name}` };
@@ -97,6 +99,15 @@ afterEach(() => {
 });
 
 describe("cache-handler with an unknown invalidation list", () => {
+  it("should keep a 404 page for minutes and a real page for days", async () => {
+    const handler = newProcess();
+    await handler.set("/blog/unknown", { ...page("404"), status: 404 }, {});
+    await handler.set("/blog/real", page("text"), {});
+    const ttl = (name: string) => [...redis.ttls].find(([key]) => key.endsWith(name))?.[1];
+    expect(ttl("/blog/unknown")).toBe(600);
+    expect(ttl("/blog/real")).toBe(172800);
+  });
+
   it("should not serve the disk copy when Redis is down in a new process", async () => {
     redis.down = true;
     const handler = newProcess();

@@ -37,6 +37,8 @@ API routes accept either authentication method:
 
 The unified helper `requireAuthOrApiKey(request)` tries cookies first, then falls back to API key.
 
+API keys stop working 365 days after they were created. Run `npm run mcp:setup` to make a new one; it also lists the older keys.
+
 ### Message Deletion Boundary
 
 Message deletion is intentionally restricted to browser-admin-only auth:

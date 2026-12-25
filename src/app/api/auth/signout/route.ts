@@ -1,6 +1,7 @@
 import { COGNITO_CONFIG, revokeToken } from "@/lib/aws/cognito";
-import { withErrorHandler } from "@/lib/errors";
+import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
 import { getAppOrigin } from "@/lib/oauth";
+import { isCrossSiteRequest } from "@/lib/request-origin";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -19,16 +20,26 @@ function getLogoutUrl(request: NextRequest): string | null {
   return url.toString();
 }
 
-export const POST = withErrorHandler(async (request: NextRequest) => {
+/** Revoke the refresh token, trying twice. Sign-out continues here even if both fail. */
+async function revokeSession(refreshToken: string): Promise<void> {
   try {
-    const cookieStore = await cookies();
-    const refreshToken = cookieStore.get("refresh_token")?.value;
-    if (refreshToken) {
-      await revokeToken(refreshToken);
-    }
-  } catch {
-    // Non-fatal: proceed with cookie clearing even if revocation fails
+    await revokeToken(refreshToken).catch(() => revokeToken(refreshToken));
+  } catch (error) {
+    // Message only: never log the token.
+    console.error(
+      "Sign-out could not revoke the refresh token:",
+      error instanceof Error ? error.message : "unknown error"
+    );
   }
+}
+
+export const POST = withErrorHandler(async (request: NextRequest) => {
+  if (isCrossSiteRequest(request.headers)) {
+    throw new ApiError("Cross-site request refused", 403, ErrorCodes.FORBIDDEN);
+  }
+
+  const refreshToken = (await cookies()).get("refresh_token")?.value;
+  if (refreshToken) await revokeSession(refreshToken);
 
   const response = NextResponse.json({ data: { logoutUrl: getLogoutUrl(request) } });
   const isProduction = process.env.NODE_ENV === "production";
@@ -41,6 +52,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     maxAge: 0,
   });
 
+  // No longer set; clears the copy left by a sign-in before this was changed.
   response.cookies.set("id_token", "", {
     httpOnly: true,
     secure: isProduction,

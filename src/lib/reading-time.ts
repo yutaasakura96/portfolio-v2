@@ -12,7 +12,7 @@ function stripMarkdown(markdown: string): string {
       // Links (keep link text)
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       // HTML tags
-      .replace(/<[^>]+>/g, "")
+      .replace(/<[^<>]*>/g, "")
       // Heading markers
       .replace(/^#{1,6}\s+/gm, "")
       // Bold/italic markers

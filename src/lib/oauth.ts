@@ -1,6 +1,16 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const OAUTH_STATE_COOKIE = "oauth_state";
+/** PKCE secret: proves that the browser redeeming the code is the one that started. */
+export const OAUTH_VERIFIER_COOKIE = "oauth_verifier";
+/** Must come back inside the ID token, so a token from another sign-in is refused. */
+export const OAUTH_NONCE_COOKIE = "oauth_nonce";
+export const OAUTH_COOKIES = [OAUTH_STATE_COOKIE, OAUTH_VERIFIER_COOKIE, OAUTH_NONCE_COOKIE];
+
+/** The PKCE `S256` challenge for a verifier; Cognito supports no other method. */
+export function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
 
 /** Used when the request host is not one we recognise. */
 export const DEFAULT_ORIGIN = "https://asakurayuta.dev";
