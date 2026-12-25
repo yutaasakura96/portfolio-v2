@@ -35,7 +35,9 @@ case "$rel_path" in
   docs/*.md) exit 0 ;;                  # any markdown under docs/, nested or not
 esac
 
-echo "You're on '$branch'. Create a feature branch before editing code:"
-echo "  git checkout -b feature/<short-name>"
-echo "(Planning files under docs/plans/ and docs/**/*.md are exempt.)"
+{
+  echo "You're on '$branch'. Create a feature branch before editing code:"
+  echo "  git checkout -b feature/<short-name>"
+  echo "(Files under docs/plans/ and docs/**/*.md are exempt.)"
+} >&2
 exit 2

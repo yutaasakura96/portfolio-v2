@@ -206,7 +206,7 @@ npm run db:reset-dev
 
 This calls `scripts/neon-reset-dev.sh`, which reads `NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_PROD_BRANCH_ID`, and `NEON_DEV_BRANCH_ID` from `.env` and uses the Neon REST API to restore the dev branch from production. A GitHub Action (`.github/workflows/neon-reset-dev.yml`) runs the same reset automatically every Monday at 06:00 UTC and can be triggered manually.
 
-> **Hard rule:** Never run `prisma migrate reset` — it drops all data. The db-agent is configured to refuse this without an explicit typed confirmation.
+> **Hard rule:** Never run `prisma migrate reset` — it drops all data.
 
 ---
 

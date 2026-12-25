@@ -18,7 +18,7 @@
           {
             "type": "command",
             "command": "$(git rev-parse --show-toplevel)/.codex/hooks/pre-commit-gate.sh",
-            "timeout": 30,
+            "timeout": 120,
             "statusMessage": "Running type-check before commit..."
           }
         ]
