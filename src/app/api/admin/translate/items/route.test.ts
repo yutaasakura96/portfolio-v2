@@ -18,7 +18,10 @@ const { db } = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/prisma-client", () => ({ prisma: db, Prisma: { JsonNull: "JsonNull" } }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { revalidatePath } from "next/cache";
@@ -80,7 +83,7 @@ beforeEach(() => {
       model.updateMany.mockResolvedValue({ count: 1 });
     }
   }
-  db.apiKey.findUnique.mockResolvedValue({ id: "k1" });
+  db.apiKey.findUnique.mockResolvedValue({ id: "k1", createdAt: new Date() });
   db.apiKey.update.mockResolvedValue({});
 });
 
