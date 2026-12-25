@@ -20,12 +20,15 @@ vi.mock("@/lib/prisma-client", () => ({
     certification: model,
     skill: model,
     apiKey: {
-      findUnique: vi.fn(async () => ({ id: "key-1" })),
+      findUnique: vi.fn(async () => ({ id: "key-1", createdAt: new Date() })),
       update: vi.fn(async () => ({})),
     },
   },
 }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: cookieGet }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: cookieGet }),
+  headers: async () => new Headers(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { GET as getPosts } from "./blog/route";

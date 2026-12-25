@@ -27,6 +27,18 @@ describe("getClientIp", () => {
     expect(getClientIp(requestWith("1.1.1.1, 2.2.2.2, 203.0.113.7"))).toBe("203.0.113.7");
   });
 
+  it.each([
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2::9", "2001:db8:1:2::/64"],
+    ["2001:0db8:0001:0002::9", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["::ffff:203.0.113.7", "203.0.113.7"],
+    ["not-an-address", "not-an-address"],
+  ])("should group %s as %s", (address, group) => {
+    expect(getClientIp(requestWith(address))).toBe(group);
+  });
+
   it("should fall back to localhost when the header is missing or blank", () => {
     expect(getClientIp(requestWith())).toBe("127.0.0.1");
     expect(getClientIp(requestWith("1.1.1.1, "))).toBe("127.0.0.1");

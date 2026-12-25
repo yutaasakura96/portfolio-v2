@@ -61,7 +61,7 @@ The Amplify SSR runtime **does not assume an IAM role for app code** — it uses
 
 The build spec is embedded in the app config but is also kept in [amplify.yml](amplify.yml) at the repo root. The repo version is the editable source; on each push, Amplify uses what's checked in. The repo `amplify.yml` performs an extra step before `npm ci`: it generates a `.env.production` file by reading the Amplify Console env vars (because Amplify Hosting Gen 1's SSR Lambda runtime doesn't auto-inject Console env vars at request time — only at build time).
 
-Custom HTTP headers (HSTS, CSP, X-Frame-Options, etc.) live in [customHttp.yml](customHttp.yml) and are applied by Amplify automatically.
+Custom HTTP headers (HSTS, X-Frame-Options, etc.) live in [customHttp.yml](customHttp.yml) and are applied by Amplify automatically. The Content-Security-Policy is set only in `next.config.ts`, from `src/lib/csp.ts`; do not add a second one to `customHttp.yml`.
 
 **Custom rewrite rule:** `/<*>` → `/index.html` (status `404-200`) — SPA fallback.
 
@@ -156,6 +156,8 @@ Migrations use `DATABASE_URL` (see `prisma.config.ts`). `DIRECT_URL` is set but 
 ### `portfolio-v2-images-1771574702` (region: `ap-southeast-1`)
 
 The application's image bucket — uploads, thumbnails, all WebP-converted assets.
+
+**Localhost and the live site share this bucket**, so `src/lib/aws/s3.ts` deletes files only when `NEXT_PUBLIC_APP_URL` is `https://asakurayuta.dev`. Elsewhere it logs a warning and keeps them.
 
 - **Created:** 2026-04-23
 - **Public access:** all four block flags `true` (BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, RestrictPublicBuckets)
@@ -345,7 +347,7 @@ The app sends as `noreply@asakurayuta.dev` (the only `FromAddress` allowed by th
 - **S3 is properly locked down.** Public access fully blocked, bucket policy restricts read to one CloudFront distribution via OAC. Versioning on. SSE-AES256 default.
 - **`portfolio-admin` follows least privilege.** Scoped to one bucket and one SES `FromAddress`. No `*` resources for sensitive actions.
 - **Cognito is hardened for an admin pool.** Self-signup off, deletion protection on, strong password policy, `PreventUserExistenceErrors` on, token revocation on, short access/ID token lifetimes (60 min).
-- **TLS + HTTP security headers are well configured.** [customHttp.yml](customHttp.yml) sets HSTS (preload, 2-year max-age), CSP with explicit allowlists, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
+- **TLS + HTTP security headers are well configured.** [customHttp.yml](customHttp.yml) sets HSTS (preload, 2-year max-age), `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`; `next.config.ts` sets a CSP with explicit allowlists.
 - **CloudFront uses modern OAC** (not legacy OAI) and has WAF v2 attached.
 - **SES is in production access** with reasonable quotas; sending domain has DKIM + custom MAIL FROM.
 

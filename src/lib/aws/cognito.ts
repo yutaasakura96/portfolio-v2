@@ -49,17 +49,27 @@ export async function verifyAccessToken(token: string): Promise<JWTPayload> {
   return payload;
 }
 
-/** Verify a Cognito ID token issued to this app client (the client is in `aud`). */
-export async function verifyIdToken(token: string): Promise<JWTPayload> {
+/**
+ * Verify a Cognito ID token issued to this app client (the client is in `aud`) for
+ * the sign-in that sent `nonce`.
+ */
+export async function verifyIdToken(token: string, nonce: string): Promise<JWTPayload> {
   const { payload } = await jwtVerify(token, getJwks(), { issuer: COGNITO_ISSUER });
   assertTrustedClaims(payload, "id", payload.aud);
+  if (!nonce || payload.nonce !== nonce) {
+    throw new Error("ID token does not belong to this sign-in");
+  }
   return payload;
 }
 
 /**
  * Exchange an authorization code for tokens via Cognito token endpoint.
  */
-export async function exchangeCodeForTokens(code: string, redirectUri: string) {
+export async function exchangeCodeForTokens(
+  code: string,
+  redirectUri: string,
+  codeVerifier: string
+) {
   const tokenEndpoint = `https://${COGNITO_CONFIG.domain}/oauth2/token`;
 
   // Cognito requires Basic auth for confidential clients
@@ -77,6 +87,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string) {
       grant_type: "authorization_code",
       code,
       redirect_uri: redirectUri,
+      code_verifier: codeVerifier,
       client_id: COGNITO_CONFIG.clientId,
     }),
   });

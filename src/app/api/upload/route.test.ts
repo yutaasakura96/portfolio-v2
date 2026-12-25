@@ -202,18 +202,28 @@ describe("POST /api/upload", () => {
       expect(body.error.code).toBe("INVALID_FILE_TYPE");
     });
 
-    it("should upload PDF with fixed key resume/resume_latest.pdf", async () => {
+    it("should upload the PDF under a new key each time", async () => {
       const res = await POST(
         makeUpload({ file: { type: "application/pdf", name: "cv.pdf" }, folder: "resume" })
       );
       expect(res.status).toBe(200);
       expect(uploadToS3Mock).toHaveBeenCalledWith(
         expect.any(Buffer),
-        "resume/resume_latest.pdf",
+        "resume/resume_test-id-12ch.pdf",
         "application/pdf"
       );
       const body = (await res.json()) as { data: { key: string } };
-      expect(body.data.key).toBe("resume/resume_latest.pdf");
+      expect(body.data.key).toBe("resume/resume_test-id-12ch.pdf");
+    });
+  });
+
+  describe("entityId", () => {
+    it.each(["../resume", "a/b", "a b", "x".repeat(65)])("should refuse %j", async (entityId) => {
+      const res = await POST(
+        makeUpload({ file: { type: "image/png", name: "a.png" }, folder: "blog", entityId })
+      );
+      expect(res.status).toBe(400);
+      expect(uploadToS3Mock).not.toHaveBeenCalled();
     });
   });
 

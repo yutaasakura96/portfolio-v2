@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { isIP } from "node:net";
 
 /**
  * Cache `Ratelimit` instances per (limit, windowMs) tuple. The class is
@@ -63,9 +64,30 @@ export async function rateLimit(
  * X-Forwarded-For the client sent, so only the last entry is trustworthy.
  * Every earlier entry is client-controlled: reading the first one would let a
  * caller pick a fresh rate-limit bucket on each request.
+ *
+ * An IPv6 address is reduced to its /64 network: one subscriber owns all of it and
+ * could otherwise use a new address for every request.
  */
 export function getClientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
   const lastHop = forwarded?.split(",").at(-1)?.trim();
-  return lastHop || "127.0.0.1";
+  return lastHop ? groupAddress(lastHop) : "127.0.0.1";
+}
+
+function groupAddress(address: string): string {
+  if (isIP(address) !== 6) return address;
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
+  const [head, tail] = address.split("%")[0].split("::");
+  const left = head ? head.split(":") : [];
+  // An embedded IPv4 address fills the last two of the eight groups.
+  const right = (tail ? tail.split(":") : []).flatMap((g) => (g.includes(".") ? ["0", "0"] : [g]));
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => parseInt(g, 16).toString(16))
+    .join(":")}::/64`;
 }

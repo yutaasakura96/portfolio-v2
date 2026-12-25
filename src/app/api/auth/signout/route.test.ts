@@ -12,16 +12,17 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: cookieGet }) }));
 
 import { POST } from "./route";
 
-function signOut(host: string): Promise<Response> {
+function signOut(host: string, extra: Record<string, string> = {}): Promise<Response> {
   const request = new NextRequest(`http://${host}/api/auth/signout`, {
     method: "POST",
-    headers: { host },
+    headers: { host, ...extra },
   });
   return (POST as (request: NextRequest) => Promise<Response>)(request);
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
   cookieGet.mockReturnValue({ value: "refresh" });
 });
 
@@ -45,11 +46,26 @@ describe("POST /api/auth/signout", () => {
     expect(data.logoutUrl).toBeNull();
   });
 
+  it("should refuse a request started by another site", async () => {
+    const response = await signOut("localhost:3000", { "sec-fetch-site": "cross-site" });
+    expect(response.status).toBe(403);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(revokeMock).not.toHaveBeenCalled();
+  });
+
+  it("should retry a failed revocation once", async () => {
+    revokeMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    expect((await signOut("localhost:3000")).status).toBe(200);
+    expect(revokeMock).toHaveBeenCalledTimes(2);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it("should clear the session cookies even if token revocation fails", async () => {
     revokeMock.mockRejectedValue(new Error("offline"));
     const response = await signOut("localhost:3000");
     expect(response.status).toBe(200);
     expect(revokeMock).toHaveBeenCalledWith("refresh");
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).toContain("offline");
     const cookies = response.headers.getSetCookie();
     for (const name of ["access_token", "id_token", "refresh_token"]) {
       expect(cookies.find((c) => c.startsWith(`${name}=;`))).toMatch(/Max-Age=0/i);

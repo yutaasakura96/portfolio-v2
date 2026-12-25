@@ -26,7 +26,11 @@ function sign(claims: Record<string, unknown>, issuer = COGNITO_ISSUER) {
 }
 
 const accessClaims = { token_use: "access", client_id: "test-client" };
-const idClaims = { token_use: "id", aud: "test-client" };
+const idClaims = {
+  nonce: "n1",
+  token_use: "id",
+  aud: "test-client",
+};
 
 beforeEach(() => {
   vi.stubEnv("COGNITO_ADMIN_SUB", "");
@@ -90,16 +94,22 @@ describe("verifyAccessToken", () => {
 });
 
 describe("verifyIdToken", () => {
+  it("should refuse an ID token from another sign-in", async () => {
+    await expect(verifyIdToken(await sign(idClaims), "n2")).rejects.toThrow("this sign-in");
+    const withoutNonce = { ...idClaims, nonce: undefined };
+    await expect(verifyIdToken(await sign(withoutNonce), "")).rejects.toThrow("this sign-in");
+  });
+
   it("should accept an ID token issued to this app client", async () => {
-    await expect(verifyIdToken(await sign(idClaims))).resolves.toBeDefined();
+    await expect(verifyIdToken(await sign(idClaims), "n1")).resolves.toBeDefined();
   });
 
   it("should reject an access token and another client's ID token", async () => {
-    await expect(verifyIdToken(await sign(accessClaims))).rejects.toThrow();
+    await expect(verifyIdToken(await sign(accessClaims), "n1")).rejects.toThrow();
     const mixed = await sign({ ...accessClaims, aud: "test-client" });
-    await expect(verifyIdToken(mixed)).rejects.toThrow("id token");
-    await expect(verifyIdToken(await sign({ ...idClaims, aud: "other-client" }))).rejects.toThrow(
-      "app client"
-    );
+    await expect(verifyIdToken(mixed, "n1")).rejects.toThrow("id token");
+    await expect(
+      verifyIdToken(await sign({ ...idClaims, aud: "other-client" }), "n1")
+    ).rejects.toThrow("app client");
   });
 });

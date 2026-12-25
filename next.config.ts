@@ -67,9 +67,7 @@ const nextConfig: NextConfig = {
         value: "camera=(), microphone=(), geolocation=()",
       },
       {
-        // Report-only: violations show in the browser console, nothing is blocked.
-        // Rename to "Content-Security-Policy" to enforce.
-        key: "Content-Security-Policy-Report-Only",
+        key: "Content-Security-Policy",
         value: buildContentSecurityPolicy({
           isDev: process.env.NODE_ENV === "development",
           assetHost: CLOUDFRONT_HOST,
@@ -115,6 +113,8 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Only imported images; no other address on this site goes through the optimizer.
+    localPatterns: [{ pathname: "/_next/static/media/**", search: "" }],
     remotePatterns: [
       {
         // Pinned to this distribution on purpose. `*.cloudfront.net` would allow
@@ -125,10 +125,12 @@ const nextConfig: NextConfig = {
         // in sync with CLOUDFRONT_DOMAIN in .env / Amplify Console env vars.
         protocol: "https",
         hostname: CLOUDFRONT_HOST,
+        search: "",
       },
       {
         protocol: "https",
         hostname: "images.credly.com",
+        search: "",
       },
     ],
   },

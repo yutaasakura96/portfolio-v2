@@ -5,6 +5,10 @@ import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendContactNotification } from "@/lib/aws/ses";
 import { withErrorHandler, ApiError, ErrorCodes } from "@/lib/errors";
 
+/** Notification emails per day from all visitors together. Every message is still saved. */
+const DAILY_EMAIL_LIMIT = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export const POST = withErrorHandler(async (request: NextRequest) => {
   const body = await request.json();
 
@@ -51,15 +55,20 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   });
 
   // 5. Send email notification (fire-and-forget — do not fail the request if email fails)
-  sendContactNotification({
-    name,
-    email,
-    subject: subject || "",
-    message,
-    messageId: contactMessage.id,
-  }).catch((error) => {
-    console.error("Failed to send contact notification email:", error);
-  });
+  const mailBudget = await rateLimit("contact-email:all", DAILY_EMAIL_LIMIT, DAY_MS);
+  if (mailBudget.success) {
+    sendContactNotification({
+      name,
+      email,
+      subject: subject || "",
+      message,
+      messageId: contactMessage.id,
+    }).catch((error) => {
+      console.error("Failed to send contact notification email:", error);
+    });
+  } else {
+    console.error("Contact email not sent: daily limit reached. The message is in the admin.");
+  }
 
   // 6. Return success
   return Response.json(
