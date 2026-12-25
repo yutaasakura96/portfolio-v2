@@ -10,6 +10,7 @@ import { registerMessageTools } from "./tools/messages.js";
 import { registerBlogTools } from "./tools/blog.js";
 import { registerContentTools } from "./tools/content.js";
 import { registerDashboardTools } from "./tools/dashboard.js";
+import { registerTranslationTools } from "./tools/translations.js";
 
 const instructions = [
   `Portfolio content management server. ${ENV_TAG}`,
@@ -23,6 +24,8 @@ const instructions = [
   "Tool naming: `verb-entity` pattern (list-projects, create-skill, get-dashboard-stats). Use `list-*` to discover IDs before `get-*`, `update-*`, or `delete-*`. Reorder tools accept an ordered array of all entity IDs.",
   "",
   "Defaults: `status` defaults to DRAFT for projects and blog posts. `visible` defaults to true for experience, education, skills, and certifications.",
+  "",
+  "Translation: to translate the site into Japanese, call `get-translation-job`, write the Japanese yourself, call `save-translation`, and repeat until no item is left. Do not send the text to another model or API.",
   "",
   "Best practices: call `get-dashboard-stats` first for a full portfolio overview. Use `list-*` before mutations to confirm IDs exist. Pagination is available on list tools via `page` and `limit` params.",
 ].join("\n");
@@ -38,6 +41,7 @@ registerMessageTools(server);
 registerBlogTools(server);
 registerContentTools(server);
 registerDashboardTools(server);
+registerTranslationTools(server);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

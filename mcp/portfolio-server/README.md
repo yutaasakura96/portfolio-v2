@@ -1,6 +1,6 @@
 # Portfolio MCP Server
 
-Local MCP server for managing portfolio content via Claude Code and Codex agents. Provides 43 tools across 9 domains with API key authentication over stdio transport.
+Local MCP server for managing portfolio content via Claude Code and Codex agents. Provides 45 tools across 10 domains with API key authentication over stdio transport.
 
 ## Architecture
 
@@ -135,6 +135,15 @@ Message deletion is intentionally restricted to browser-admin-only auth:
 | --------------------- | ------------------------------------------------------------------------------------------- |
 | `get-dashboard-stats` | Entity counts, published/draft breakdowns, recent activity, unread messages, expiring certs |
 
+### Translations (2 tools)
+
+| Tool                  | Description                                                              |
+| --------------------- | ------------------------------------------------------------------------ |
+| `get-translation-job` | Next item with missing Japanese, its English text, and the rules         |
+| `save-translation`    | Save the Japanese that Claude wrote; changes only the `*Ja` text columns |
+
+Claude writes the translation in the session that calls these tools, so it uses your Claude plan and not `ANTHROPIC_API_KEY`. Ask for "translate my portfolio into Japanese" and Claude repeats the two calls until nothing is left. The "Update Japanese" button in the admin still uses the paid API.
+
 ## Setup
 
 ### Prerequisites
@@ -265,6 +274,7 @@ mcp/portfolio-server/
       blog.ts             # 5 tools
       content.ts          # 6 tools (about, hero, settings)
       dashboard.ts        # 1 tool
+      translations.ts     # 2 tools
   package.json
   tsconfig.json
 

@@ -59,7 +59,7 @@ portfolio-v2/
 │   ├── diagrams/               # architecture.excalidraw, aws-architecture.drawio, agentic-workflow.drawio.svg, auth-flow.drawio.svg  # .excalidraw
 │   └── screenshots/            # Playwright-captured PNGs (25 public + 17 admin pages)
 ├── mcp/
-│   └── portfolio-server/       # 43-tool MCP server (stdio transport, dev + prod instances)
+│   └── portfolio-server/       # 45-tool MCP server (stdio transport, dev + prod instances)
 ├── prisma/
 │   ├── schema.prisma           # 15 models, 3 enums
 │   ├── migrations/             # SQL migration history
@@ -324,8 +324,8 @@ Single-file edits, typo fixes, quick lookups. Uses built-in `Explore` subagent (
 
 | Server         | Transport | Target                 | Purpose                                           |
 | -------------- | --------- | ---------------------- | ------------------------------------------------- |
-| portfolio      | stdio     | localhost:3000 (dev)   | 43-tool content management                        |
-| portfolio-prod | stdio     | asakurayuta.dev (prod) | Same 43 tools, production data                    |
+| portfolio      | stdio     | localhost:3000 (dev)   | 45-tool content management                        |
+| portfolio-prod | stdio     | asakurayuta.dev (prod) | Same 45 tools, production data                    |
 | context7       | —         | —                      | Live docs for Next.js 16, Prisma 7, TailwindCSS 4 |
 | aws-docs       | —         | —                      | AWS service documentation                         |
 | aws-api        | —         | —                      | AWS API access for deploy verification            |

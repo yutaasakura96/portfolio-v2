@@ -217,6 +217,10 @@ content to JA item by item. Prompt caching (`cache_control: { type: "ephemeral" 
 enabled on the system prompt so sequential calls within a five-minute window are served at
 cached input pricing. Progress is shown per entity.
 
+The same work can run without the paid API: ask Claude Code to "translate my portfolio into
+Japanese". Claude writes the text on your Claude plan through the `get-translation-job` and
+`save-translation` tools of the [portfolio MCP server](../mcp/portfolio-server/README.md).
+
 ![Translations page](screenshots/admin/translations.png)
 
 ---
@@ -237,9 +241,9 @@ before saving. If extraction fails, a toast prompts the user to fill the fields 
 
 The entire CMS is also administrable programmatically — without opening a browser — through
 the **portfolio MCP server**. An MCP-compatible agent such as Claude Code can create, update,
-delete, and reorder content, and read dashboard stats, purely by calling tools. The 43 tools
+delete, and reorder content, and read dashboard stats, purely by calling tools. The 45 tools
 span every content entity: projects, blog posts, skills, experience, education, certifications,
-messages, hero, about, settings, and dashboard. The full tool surface is listed in the
+messages, hero, about, settings, and dashboard, plus Japanese translation. The full tool surface is listed in the
 [API reference → MCP Server](api-reference.md#mcp-server).
 
 Key points:
