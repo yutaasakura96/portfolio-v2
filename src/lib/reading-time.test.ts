@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { calculateReadingTime, formatReadingTime } from "./reading-time";
 
 describe("calculateReadingTime", () => {
+  it("should not count a tag that appears when an inner tag is removed", () => {
+    const words = Array(200).fill("word").join(" ");
+    expect(calculateReadingTime(`${words} <scr<b>ipt a b c>`)).toBe(1);
+  });
+
   it("should return 0 for empty string", () => {
     expect(calculateReadingTime("")).toBe(0);
   });

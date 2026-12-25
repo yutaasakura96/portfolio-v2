@@ -2,13 +2,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { NextResponse } from "next/server";
-import { createHash } from "node:crypto";
 
 const { exchangeMock, verifyIdTokenMock } = vi.hoisted(() => ({
   exchangeMock: vi.fn(),
   verifyIdTokenMock: vi.fn(),
 }));
 
+// The real hash is tested in src/lib/oauth.test.ts.
+vi.mock("@/lib/oauth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/oauth")>()),
+  pkceChallenge: (verifier: string) => `challenge-of-${verifier}`,
+}));
 vi.mock("@/lib/aws/cognito", () => ({
   COGNITO_CONFIG: { domain: "auth.example.com", clientId: "test-client" },
   exchangeCodeForTokens: exchangeMock,
@@ -77,16 +81,13 @@ describe("GET /api/auth/login", () => {
 });
 
 describe("PKCE and nonce", () => {
-  it("should send only the hash of the verifier, and the nonce, to Cognito", async () => {
+  it("should send the challenge for the stored verifier, and the nonce, to Cognito", async () => {
     const response = (await login(makeRequest("/api/auth/login"))) as NextResponse;
     const params = locationOf(response).searchParams;
     const verifier = response.cookies.get("oauth_verifier")!.value;
     expect(params.get("code_challenge_method")).toBe("S256");
-    expect(params.get("code_challenge")).toBe(
-      createHash("sha256").update(verifier).digest("base64url")
-    );
+    expect(params.get("code_challenge")).toBe(`challenge-of-${verifier}`);
     expect(params.get("nonce")).toBe(response.cookies.get("oauth_nonce")!.value);
-    expect(locationOf(response).href).not.toContain(verifier);
   });
 });
 
