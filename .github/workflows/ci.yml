@@ -51,6 +51,12 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      # A separate package with its own dependencies, so the site's tsconfig skips it.
+      - name: Type check MCP server
+        run: |
+          npm ci --prefix mcp/portfolio-server
+          npx tsc --noEmit -p mcp/portfolio-server
+
       - name: Build
         run: npx next build
         # Only this step reads the database, and only the dev branch: CI runs
