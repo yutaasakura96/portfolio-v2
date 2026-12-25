@@ -1,6 +1,6 @@
 import { requireAuthOrApiKey } from "@/app/api/auth";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
-import { deleteS3Folder } from "@/lib/aws/s3";
+import { deleteS3Folder, deleteUnusedAsset } from "@/lib/aws/s3";
 import { prisma } from "@/lib/prisma-client";
 import { calculateReadingTime } from "@/lib/reading-time";
 import { revalidateDetailPages } from "@/lib/revalidate";
@@ -107,14 +107,22 @@ export const DELETE = withErrorHandler(
       throw new ApiError("Post not found", 404, ErrorCodes.NOT_FOUND);
     }
 
-    // Delete associated images from S3
-    await deleteS3Folder(`blog/${id}/`);
-
     await prisma.blogPost.delete({ where: { id } });
 
     revalidatePath("/blog");
     revalidateDetailPages("/blog", [post.slug]);
     revalidatePath("/");
+
+    // After the row is gone, so a failed delete never leaves a post without images.
+    await deleteS3Folder(`blog/${id}/`).catch((error) => {
+      console.error(`Could not delete the images of post ${id}:`, error);
+    });
+    // A cover uploaded before the first save is stored under "new", not this id.
+    await deleteUnusedAsset(
+      post.featuredImage,
+      null,
+      async (url) => (await prisma.blogPost.count({ where: { featuredImage: url } })) > 0
+    );
 
     return new Response(null, { status: 204 });
   }

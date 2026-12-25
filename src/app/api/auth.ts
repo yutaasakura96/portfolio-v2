@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma-client";
 import { verifyAccessToken } from "@/lib/aws/cognito";
 import { ApiError, ErrorCodes } from "@/lib/errors";
-import { cookies } from "next/headers";
+import { isCrossSiteRequest } from "@/lib/request-origin";
+import { cookies, headers } from "next/headers";
 import { createHash } from "crypto";
 
 export interface AuthUser {
@@ -9,13 +10,21 @@ export interface AuthUser {
   sub: string;
 }
 
+/** The session cookie, or undefined when another site started the request. */
+async function getSessionToken(): Promise<string | undefined> {
+  if (isCrossSiteRequest(await headers())) return undefined;
+  return (await cookies()).get("access_token")?.value;
+}
+
+/** Keys older than this are refused, so a forgotten copy does not work forever. */
+export const API_KEY_MAX_AGE_DAYS = 365;
+
 /**
  * Verify the session cookie and return the user, or throw 401.
  * Used in API routes that require authentication.
  */
 export async function requireAuth(): Promise<AuthUser> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("access_token")?.value;
+  const token = await getSessionToken();
 
   if (!token) {
     throw new ApiError("Not authenticated", 401, ErrorCodes.UNAUTHORIZED);
@@ -38,8 +47,7 @@ export async function requireAuth(): Promise<AuthUser> {
  */
 export async function optionalAuth(): Promise<AuthUser | null> {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
+    const token = await getSessionToken();
     if (!token) return null;
     const payload = await verifyAccessToken(token);
     return { email: payload.email as string, sub: payload.sub as string };
@@ -67,6 +75,13 @@ export async function requireApiKey(request: Request): Promise<AuthUser> {
   const apiKey = await prisma.apiKey.findUnique({ where: { keyHash } });
   if (!apiKey) {
     throw new ApiError("Invalid API key", 401, ErrorCodes.UNAUTHORIZED);
+  }
+  if (Date.now() - apiKey.createdAt.getTime() > API_KEY_MAX_AGE_DAYS * 24 * 60 * 60 * 1000) {
+    throw new ApiError(
+      "API key expired. Run `npm run mcp:setup` to create a new one.",
+      401,
+      ErrorCodes.UNAUTHORIZED
+    );
   }
   prisma.apiKey
     .update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } })

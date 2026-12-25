@@ -1,18 +1,28 @@
 const WORDS_PER_MINUTE = 200;
 
+/** Removing a tag can join the text around it into a new one, so repeat until none is left. */
+function stripTags(text: string): string {
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  } while (text !== previous);
+  return text;
+}
+
 function stripMarkdown(markdown: string): string {
   return (
-    markdown
-      // Code fences (exclude code block content from word count)
-      .replace(/```[\s\S]*?```/g, "")
-      // Inline code
-      .replace(/`[^`]+`/g, "")
-      // Images
-      .replace(/!\[.*?\]\(.*?\)/g, "")
-      // Links (keep link text)
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      // HTML tags
-      .replace(/<[^>]+>/g, "")
+    stripTags(
+      markdown
+        // Code fences (exclude code block content from word count)
+        .replace(/```[\s\S]*?```/g, "")
+        // Inline code
+        .replace(/`[^`]+`/g, "")
+        // Images
+        .replace(/!\[.*?\]\(.*?\)/g, "")
+        // Links (keep link text)
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    )
       // Heading markers
       .replace(/^#{1,6}\s+/gm, "")
       // Bold/italic markers

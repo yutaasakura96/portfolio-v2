@@ -1,10 +1,16 @@
 import { COGNITO_CONFIG } from "@/lib/aws/cognito";
 import { ApiError, ErrorCodes, withErrorHandler } from "@/lib/errors";
-import { getAppOrigin, OAUTH_STATE_COOKIE } from "@/lib/oauth";
+import {
+  getAppOrigin,
+  OAUTH_NONCE_COOKIE,
+  OAUTH_STATE_COOKIE,
+  OAUTH_VERIFIER_COOKIE,
+  pkceChallenge,
+} from "@/lib/oauth";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
-/** Start the Cognito sign-in: store a random state value, then redirect to the Hosted UI. */
+/** Start the Cognito sign-in: store one-time random values, then redirect to the Hosted UI. */
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const { domain, clientId } = COGNITO_CONFIG;
   if (!domain || !clientId) {
@@ -21,7 +27,9 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     );
   }
 
-  const state = randomBytes(32).toString("base64url");
+  const [state, verifier, nonce] = Array.from({ length: 3 }, () =>
+    randomBytes(32).toString("base64url")
+  );
 
   const loginUrl = new URL(`https://${domain}/login`);
   loginUrl.search = new URLSearchParams({
@@ -30,16 +38,25 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     scope: "openid email profile",
     redirect_uri: `${origin}/api/auth/callback`,
     state,
+    nonce,
+    code_challenge: pkceChallenge(verifier),
+    code_challenge_method: "S256",
   }).toString();
 
   const response = NextResponse.redirect(loginUrl);
-  response.cookies.set(OAUTH_STATE_COOKIE, state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    // Lax, not Strict: the callback is a cross-site top-level navigation.
-    sameSite: "lax",
-    path: "/api/auth",
-    maxAge: 10 * 60,
-  });
+  for (const [name, value] of [
+    [OAUTH_STATE_COOKIE, state],
+    [OAUTH_VERIFIER_COOKIE, verifier],
+    [OAUTH_NONCE_COOKIE, nonce],
+  ]) {
+    response.cookies.set(name, value, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      // Lax, not Strict: the callback is a cross-site top-level navigation.
+      sameSite: "lax",
+      path: "/api/auth",
+      maxAge: 10 * 60,
+    });
+  }
   return response;
 });

@@ -42,11 +42,17 @@ async function main(): Promise<void> {
     data: { keyHash, description: description.trim() },
   });
 
+  const olderKeys = await prisma.apiKey.findMany({
+    where: { id: { not: apiKey.id } },
+    select: { id: true, description: true, createdAt: true, lastUsedAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+
   await prisma.$disconnect();
 
   // Check if PORTFOLIO_API_KEY already exists in .env
-  const envExists = fs.existsSync(ENV_PATH);
-  const envContent = envExists ? fs.readFileSync(ENV_PATH, "utf8") : "";
+  const envFile = fs.openSync(ENV_PATH, "a+", 0o600);
+  const envContent = fs.readFileSync(envFile, "utf8");
 
   if (envContent.includes("PORTFOLIO_API_KEY=")) {
     console.log(
@@ -55,7 +61,8 @@ async function main(): Promise<void> {
   }
 
   const envLine = `\n# MCP API key — ${apiKey.description} (id: ${apiKey.id}, created: ${apiKey.createdAt.toISOString()})\nPORTFOLIO_API_KEY=${rawKey}\n`;
-  fs.appendFileSync(ENV_PATH, envLine, "utf8");
+  fs.appendFileSync(envFile, envLine, "utf8");
+  fs.closeSync(envFile);
 
   console.log("\n=== MCP API Key Generated ===");
   console.log(`ID:          ${apiKey.id}`);
@@ -64,6 +71,15 @@ async function main(): Promise<void> {
   console.log(`\nKey appended to .env as PORTFOLIO_API_KEY`);
   console.log("This key will NOT be shown again.");
   console.log(".env is gitignored — the key will not be committed.");
+  if (olderKeys.length > 0) {
+    console.log(
+      "\nOlder keys still work until they are a year old. Delete the ones you no longer use:"
+    );
+    for (const key of olderKeys) {
+      const lastUsed = key.lastUsedAt?.toISOString().slice(0, 10) ?? "never";
+      console.log(`  ${key.id}  ${key.description}  last used: ${lastUsed}`);
+    }
+  }
   console.log("\nRestart Claude Code to load the portfolio MCP server with the new key.");
 }
 

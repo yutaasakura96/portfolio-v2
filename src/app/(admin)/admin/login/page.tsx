@@ -6,6 +6,12 @@ import { useAuth } from "@/hooks/use-auth";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 
+/** The code comes from the address, so only known codes choose what is shown. */
+function errorMessage(code: string): string {
+  if (code === "access_denied") return "Sign-in was cancelled or refused.";
+  return "Authentication failed. Please try again.";
+}
+
 function LoginContent() {
   const { signIn, isLoading, isAuthenticated } = useAuth();
   const router = useRouter();
@@ -29,9 +35,7 @@ function LoginContent() {
         <CardContent>
           {error && (
             <div className="mb-4 p-3 rounded-md bg-red-50 text-red-700 text-sm dark:bg-red-950 dark:text-red-400">
-              {error === "auth_failed"
-                ? "Authentication failed. Please try again."
-                : `Login error: ${error}`}
+              {errorMessage(error)}
             </div>
           )}
           <Button onClick={signIn} disabled={isLoading} className="w-full" size="lg">

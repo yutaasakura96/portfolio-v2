@@ -53,12 +53,12 @@ Stable error codes: `VALIDATION_ERROR`, `UNAUTHORIZED`, `NOT_FOUND`, `CONFLICT`,
 
 ### Auth helpers (`src/app/api/auth.ts`)
 
-| Helper                | Used by                                         | Behaviour                                                               |
-| --------------------- | ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `requireAuth`         | Browser-admin-only routes                       | Reads `access_token` HTTP-only cookie; throws 401 if missing or expired |
-| `requireAuthOrApiKey` | MCP-accessible admin routes                     | Cookie first, falls back to `Authorization: Bearer <key>` API key       |
-| `optionalAuth`        | Routes with different behaviour per login state | Returns `AuthUser \| null`; never throws                                |
-| public (none)         | Public-facing and auth flow routes              | No credential check                                                     |
+| Helper                | Used by                                         | Behaviour                                                                                           |
+| --------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `requireAuth`         | Browser-admin-only routes                       | Reads `access_token` HTTP-only cookie; throws 401 if missing, expired or sent by another site       |
+| `requireAuthOrApiKey` | MCP-accessible admin routes                     | Cookie first, falls back to `Authorization: Bearer <key>` API key; keys stop working after 365 days |
+| `optionalAuth`        | Routes with different behaviour per login state | Returns `AuthUser \| null`; never throws                                                            |
+| public (none)         | Public-facing and auth flow routes              | No credential check                                                                                 |
 
 ---
 
@@ -199,13 +199,13 @@ Messages are read/archive only — no create or delete endpoint exists by design
 
 Auth routes implement the Cognito Hosted UI OAuth code flow. They manage HTTP-only cookies and do not use the standard auth helpers — they are the auth layer itself.
 
-| Method | Path                 | Auth   | Rate-limited | Notes                                                                            |
-| ------ | -------------------- | ------ | ------------ | -------------------------------------------------------------------------------- |
-| `GET`  | `/api/auth/login`    | public | no           | Sets the OAuth state cookie and redirects to Cognito                             |
-| `GET`  | `/api/auth/callback` | public | no           | Checks the OAuth state, exchanges the auth code for tokens, sets session cookies |
-| `GET`  | `/api/auth/me`       | public | no           | Returns current user from cookie if valid, else `null`                           |
-| `POST` | `/api/auth/refresh`  | public | no           | Exchanges refresh token for new access token                                     |
-| `POST` | `/api/auth/signout`  | public | no           | Clears session cookies                                                           |
+| Method | Path                 | Auth   | Rate-limited | Notes                                                                                   |
+| ------ | -------------------- | ------ | ------------ | --------------------------------------------------------------------------------------- |
+| `GET`  | `/api/auth/login`    | public | no           | Sets the one-time state, PKCE and nonce cookies and redirects to Cognito                |
+| `GET`  | `/api/auth/callback` | public | no           | Checks state, PKCE and nonce, exchanges the auth code for tokens, sets session cookies  |
+| `GET`  | `/api/auth/me`       | public | no           | Returns current user from cookie if valid, else `null`                                  |
+| `POST` | `/api/auth/refresh`  | public | no           | Exchanges refresh token for new access token                                            |
+| `POST` | `/api/auth/signout`  | public | no           | Revokes the refresh token and clears session cookies; 403 when called from another site |
 
 ---
 

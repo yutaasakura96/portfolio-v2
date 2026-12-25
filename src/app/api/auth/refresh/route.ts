@@ -24,13 +24,5 @@ export const POST = withErrorHandler(async () => {
     maxAge: tokens.expires_in,
   });
 
-  response.cookies.set("id_token", tokens.id_token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "lax",
-    path: "/",
-    maxAge: tokens.expires_in,
-  });
-
   return response;
 });

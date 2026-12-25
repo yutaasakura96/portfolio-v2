@@ -52,6 +52,8 @@ const TAGS_KEY = "isr:tags";
  */
 const EPOCH_FIELD = "__epoch";
 const ENTRY_TTL_SECONDS = 172800; // 48h — outlives a deploy, GCs old builds
+/** Anyone can request unlimited unknown addresses, so their 404 pages expire soon. */
+const NOT_FOUND_TTL_SECONDS = 600;
 /**
  * Timeout budget for a Redis round trip.
  *
@@ -437,7 +439,8 @@ module.exports = class RedisIsrCacheHandler {
       console.error(`[isr-cache] entry too large, not cached remotely: ${key}`);
       return;
     }
-    await redis([["SET", this.entryKey(key), payload, "EX", ENTRY_TTL_SECONDS]]);
+    const ttl = data?.status === 404 ? NOT_FOUND_TTL_SECONDS : ENTRY_TTL_SECONDS;
+    await redis([["SET", this.entryKey(key), payload, "EX", ttl]]);
   }
 
   /**

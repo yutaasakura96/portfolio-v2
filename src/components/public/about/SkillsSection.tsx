@@ -47,7 +47,7 @@ export function SkillsSection({ skills, categoryOrder }: SkillsSectionProps) {
     if (!acc[category]) acc[category] = [];
     acc[category].push(skill);
     return acc;
-  }, {});
+  }, Object.create(null)); // No prototype: a category may be named "constructor".
 
   const sortedCategories = Object.entries(grouped).sort(([a], [b]) => {
     if (!categoryOrder?.length) return a.localeCompare(b);
