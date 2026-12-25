@@ -1,6 +1,6 @@
 # Portfolio v2
 
-> Full-stack personal portfolio and headless CMS — Next.js 16 App Router, Prisma + Neon Postgres, AWS Amplify, bilingual EN/JA via Claude Haiku, and a 43-tool MCP server.
+> Full-stack personal portfolio and headless CMS — Next.js 16 App Router, Prisma + Neon Postgres, AWS Amplify, bilingual EN/JA via Claude Haiku, and a 45-tool MCP server.
 
 [![CI](https://github.com/yutaasakura96/portfolio-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/yutaasakura96/portfolio-v2/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
@@ -21,7 +21,7 @@
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **GLSL 3D hero blob**      | Morphing WebGL shader rendered with `@react-three/fiber`; mouse-reactive; gracefully falls back on old mobile browsers via `WebGLErrorBoundary`                                                                                                           |
 | **DB-driven EN / JA i18n** | Full bilingual content (EN + JA) stored as `*Ja` columns in Postgres; locale toggled in the header with `localStorage` persistence; static UI strings translated via Claude Haiku with prompt caching                                                     |
-| **43-tool MCP server**     | Lets an MCP-compatible agent (e.g. Claude Code) fully administer the CMS — create, update, delete, and reorder every content entity and read dashboard stats conversationally — with separate `portfolio` (dev) and `portfolio-prod` (production) targets |
+| **45-tool MCP server**     | Lets an MCP-compatible agent (e.g. Claude Code) fully administer the CMS — create, update, delete, and reorder every content entity and read dashboard stats conversationally — with separate `portfolio` (dev) and `portfolio-prod` (production) targets |
 | **AI cert extraction**     | Uploading a certification image calls `/api/admin/certifications/extract`; Claude Haiku's vision capability auto-fills name, issuer, dates, and credential ID                                                                                             |
 | **Dual Neon branches**     | `production` and `dev` Neon branches run completely separate data; migrations are applied per-branch; the dev branch can be reset from production with a single script                                                                                    |
 | **Full admin CMS**         | Auth-guarded at `/admin` via AWS Cognito + HTTP-only JWT cookies; covers every content entity with drag-to-reorder, markdown editor, unified JSON import/export, and translation management                                                               |
@@ -111,7 +111,7 @@ portfolio-v2/
 │   └── proxy.ts               # JWT middleware guard for /admin routes
 ├── prisma/
 │   └── schema.prisma          # Single schema, dual Neon branches
-├── mcp/portfolio-server/      # 43-tool MCP server (stdio transport)
+├── mcp/portfolio-server/      # 45-tool MCP server (stdio transport)
 ├── docs/                      # Architecture docs, API reference, diagrams, screenshots
 ├── amplify.yml                # Amplify build pipeline
 └── customHttp.yml             # Security response headers (HSTS, CSP, X-Frame-Options…)

@@ -245,10 +245,14 @@ Import processes entities in dependency order (`IMPORT_ORDER` in `src/lib/import
 
 ## Translation
 
-| Method | Path                   | Auth        | Rate-limited | Notes                                                                      |
-| ------ | ---------------------- | ----------- | ------------ | -------------------------------------------------------------------------- |
-| `GET`  | `/api/admin/translate` | requireAuth | yes          | Returns a translation plan (list of items needing Japanese content)        |
-| `POST` | `/api/admin/translate` | requireAuth | yes          | Executes one item from the plan using Claude Haiku; prompt caching enabled |
+| Method | Path                         | Auth                | Rate-limited | Notes                                                                                                              |
+| ------ | ---------------------------- | ------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/api/admin/translate`       | requireAuth         | yes          | Returns a translation plan (list of items needing Japanese content)                                                |
+| `POST` | `/api/admin/translate`       | requireAuth         | yes          | Executes one item from the plan using Claude Haiku; prompt caching enabled                                         |
+| `GET`  | `/api/admin/translate/items` | requireAuthOrApiKey | no           | Returns the next item with missing Japanese (or `?target=&id=`), with its English text and the translation rules   |
+| `PUT`  | `/api/admin/translate/items` | requireAuthOrApiKey | no           | Saves a translation written by the caller. Writes only `*Ja` columns; 409 if the English changed since it was read |
+
+The `items` route calls no model. The portfolio MCP server uses it so that Claude can translate on your Claude plan instead of the Anthropic API.
 
 The translation API uses Claude Haiku (`claude-haiku-4-5-20251001`) with `cache_control: { type: "ephemeral" }` on the system prompt so sequential calls within a 5-minute window get cached input pricing. Only EN → JA translation is supported; skills and certifications content stays in English.
 
@@ -287,7 +291,8 @@ The portfolio MCP server (`mcp/portfolio-server/`) exposes the full admin CMS as
 | `tools/messages.ts`       | `list-messages`, `get-message`, `mark-message-read`, `archive-message`, `bulk-update-messages`                          | 5      |
 | `tools/content.ts`        | `get-about`, `update-about`, `get-hero`, `update-hero`, `get-settings`, `update-settings`                               | 6      |
 | `tools/dashboard.ts`      | `get-dashboard-stats`                                                                                                   | 1      |
-| **Total**                 |                                                                                                                         | **43** |
+| `tools/translations.ts`   | `get-translation-job`, `save-translation`                                                                               | 2      |
+| **Total**                 |                                                                                                                         | **45** |
 
 ### Security notes
 

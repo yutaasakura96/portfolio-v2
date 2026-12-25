@@ -73,7 +73,7 @@ portfolio-v2/
 │   │   └── utils/             Shared utilities (cn, rate-limit, markdown, i18n, locale, …)
 │   └── test/                  Shared test factories
 ├── mcp/
-│   └── portfolio-server/      Stdio MCP server — 43 tools proxying the Next.js API
+│   └── portfolio-server/      Stdio MCP server — 45 tools proxying the Next.js API
 ├── scripts/                   Dev utilities (mcp-setup, neon-reset-dev)
 ├── docs/
 │   ├── architecture.md        ← this file

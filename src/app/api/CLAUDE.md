@@ -17,7 +17,7 @@ Export routes are the exception: they return the raw file with `Content-Disposit
 Import from `@/app/api/auth`:
 
 - `requireAuthOrApiKey(request)`: normal CMS reads and writes. The portfolio MCP server uses these with an API key.
-- `requireAuth()`: browser admin only. Used for API key management, deleting messages, uploads, import, export and translation.
+- `requireAuth()`: browser admin only. Used for API key management, deleting messages, uploads, import, export and the paid translation route. `admin/translate/items` also takes an API key, so the MCP server can save translations.
 - `optionalAuth()`: the response differs by login state.
 
 API keys must not be able to manage API keys, and the MCP server has no way to delete messages. Keep both limits.
